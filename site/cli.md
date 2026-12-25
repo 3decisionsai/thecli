@@ -171,6 +171,7 @@ Every command runs in the browser tab. The terminal is read only.
 
 - `npx <package> <args>` - Run a built-in npm command.
 - `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
+- `npm install <name>` - Load a pure JavaScript package into this tab for the js prompt.
 
 ## system views
 
@@ -216,4 +217,4 @@ Every command runs in the browser tab. The terminal is read only.
 
 These print "Read-only terminal. Files and systems stay as they are.":
 
-`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
+`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).

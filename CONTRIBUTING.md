@@ -7,7 +7,8 @@ A change is ready to merge when it follows the three sets of rules below.
 ## Safety rules
 
 1. The terminal is read only. No command changes, installs or deletes anything on any system.
-2. `rm`, `mv`, `cp`, `chmod`, `chown`, `mkdir`, `touch`, `apt`, `brew`, `npm install`, `pip install`, `kill`, `shutdown` and output redirection (`>`) print the short read-only message.
+2. `rm`, `mv`, `cp`, `chmod`, `chown`, `mkdir`, `touch`, `apt`, `brew`, `pip install`, `kill`, `shutdown` and output redirection (`>`) print the short read-only message.
+   `npm install <name>` is the one exception: it loads a pure JavaScript package into the tab's memory for the `js` prompt. It installs nothing on any device. Package code is fetched as text, runs only inside the isolated worker with network access removed, and is never added to the page as a script.
 3. An unknown command prints `cli: command not found: <name>` and sets `$?` to 127.
 4. Input is limited to 500 characters. Fetched text is limited to 60,000 characters.
 5. Escape all output before you print it. Use `x.print`, `x.node` with `textContent`, or `el(tag, cls, text)`. Never insert fetched HTML into the page. Never use `innerHTML` with outside data.

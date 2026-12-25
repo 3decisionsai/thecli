@@ -906,24 +906,29 @@ C('tldr',GL,'Short examples for a real terminal command.',async(a,x)=>{const n=(
 /* ---------- developer tools ---------- */
 const GV='developer tools';
 /* sandbox(body) runs JavaScript in a throwaway Worker with network calls removed and a time limit. */
-function sandbox(body,ms,signal){return new Promise(res=>{
-  const pre='"use strict";for(const k of["fetch","XMLHttpRequest","WebSocket","EventSource","importScripts","indexedDB","caches","BroadcastChannel","Worker","navigator"])try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch(e){}\n'+
+function sandbox(body,ms,signal,pk){return new Promise(res=>{
+  const list=pk?Object.values(pk):[];
+  const pre='"use strict";for(const k of["fetch","XMLHttpRequest","WebSocket","EventSource","importScripts","indexedDB","caches","BroadcastChannel","Worker"])try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch(e){}try{Object.defineProperty(self,"navigator",{value:Object.freeze({userAgent:"thecli",language:"en",platform:"web",hardwareConcurrency:1,onLine:false}),writable:false,configurable:false})}catch(e){}\n'+
     'const __log=[];function __f(v){try{if(typeof v==="string")return v;if(typeof v==="function")return"[function "+(v.name||"anonymous")+"]";if(typeof v==="bigint")return v+"n";if(typeof v==="symbol"||v instanceof Error)return String(v);if(typeof v==="object"&&v!==null){const s=JSON.stringify(v,(k,x)=>typeof x==="bigint"?x+"n":x,2);return s===undefined?String(v):s}return String(v)}catch(e){return String(v)}}\n'+
     'const console={log:(...a)=>{if(__log.length<200)__log.push(a.map(__f).join(" "))}};console.info=console.warn=console.error=console.debug=console.log;const print=console.log;\n'+
+    (list.length?'':'const require=n=>{throw new Error("package "+n+" is not loaded. Run: npm install "+n)};\n')+
     'let __v,__e=null;try{__v=(function(){\n';
   const post='\n})()}catch(e){__e=String(e)}\npostMessage({err:__e,val:__e?"":__f(__v).slice(0,60000),undef:__v===undefined,log:__log.join("\\n").slice(0,60000)})';
   let url,w,done=false;const fin=v=>{if(done)return;done=true;clearTimeout(t);try{w&&w.terminate()}catch(e){}try{URL.revokeObjectURL(url)}catch(e){}res(v)};
   const t=setTimeout(()=>fin({err:'stopped after '+ms/1000+' seconds',log:''}),ms);
-  try{url=URL.createObjectURL(new Blob([pre+body+post],{type:'text/javascript'}));w=new Worker(url)}catch(e){return fin({err:'workers are '+NA,log:''})}
+  /* With packages loaded, the worker is a module: the lockdown module runs first, then each package, then the code. */
+  const head=list.length?'import "'+pkgLock()+'";\n'+list.map((p,i)=>'import * as __p'+i+' from "'+p.entry+'";').join('\n')+'\nfunction __d(m){const d=m&&m.default;if(d==null||(typeof d!=="object"&&typeof d!=="function"))return m;try{return new Proxy(d,{get:(t,k,r)=>k in t?Reflect.get(t,k):m[k],has:(t,k)=>k in t||k in m,ownKeys:t=>[...new Set([...Reflect.ownKeys(t),...Object.keys(m).filter(k=>k!=="default")])],getOwnPropertyDescriptor:(t,k)=>Reflect.getOwnPropertyDescriptor(t,k)||(k in m&&k!=="default"?{value:m[k],enumerable:true,configurable:true,writable:true}:undefined)})}catch(e){return d}}\nconst __pk={'+list.map((p,i)=>JSON.stringify(p.name)+':__d(__p'+i+')').join(',')+'};const require=n=>{if(Object.prototype.hasOwnProperty.call(__pk,n))return __pk[n];throw new Error("package "+n+" is not loaded. Run: npm install "+n)};'+list.map(p=>'const '+p.v+'=__pk['+JSON.stringify(p.name)+'];').join('')+'\n':'';
+  try{url=URL.createObjectURL(new Blob([head+pre+body+post],{type:'text/javascript'}));w=list.length?new Worker(url,{type:'module'}):new Worker(url)}catch(e){return fin({err:'workers are '+NA,log:''})}
   w.onmessage=e=>fin(e.data);w.onerror=e=>{e.preventDefault&&e.preventDefault();fin({syntax:true,err:String(e.message||'syntax error').replace(/^Uncaught /,''),log:''})};
   if(signal)signal.addEventListener('abort',()=>fin({err:'stopped',log:''}),{once:true})})}
 async function jsEval(code,decl,signal){const isDecl=/^\s*(let|const|var|function|class|async\s+function)\b/.test(code);let r;
-  if(!isDecl){r=await sandbox(decl+'return (\n'+code+'\n)',2000,signal);if(!r.syntax)return r}
-  const k=code.replace(/[;\s]+$/,'').lastIndexOf(';');if(k>0){const tail=code.replace(/[;\s]+$/,'').slice(k+1);if(tail.trim()&&!/^\s*(let|const|var|function|class|return|if|for|while|throw|try|switch|do|break|continue)\b|^\s*[}{]/.test(tail)){r=await sandbox(decl+code.slice(0,k+1)+'\nreturn (\n'+tail+'\n)',2000,signal);if(!r.syntax){r.decl=isDecl&&!r.err;return r}}}
-  r=await sandbox(decl+code,2000,signal);r.decl=isDecl&&!r.err;return r}
-C('js',GV,'A JavaScript prompt in an isolated worker.',async(a,x)=>{const show=r=>{if(r.log)x.print(r.log);if(r.err)x.err(r.err);else if(!r.undef)x.print(r.val);else if(!r.log&&!r.decl)x.mute('undefined')};
+  const pk=S.pkgs,ms=Object.keys(pk).length?4000:2000;
+  if(!isDecl){r=await sandbox(decl+'return (\n'+code+'\n)',ms,signal,pk);if(!r.syntax)return r}
+  const k=code.replace(/[;\s]+$/,'').lastIndexOf(';');if(k>0){const tail=code.replace(/[;\s]+$/,'').slice(k+1);if(tail.trim()&&!/^\s*(let|const|var|function|class|return|if|for|while|throw|try|switch|do|break|continue)\b|^\s*[}{]/.test(tail)){r=await sandbox(decl+code.slice(0,k+1)+'\nreturn (\n'+tail+'\n)',ms,signal,pk);if(!r.syntax){r.decl=isDecl&&!r.err;return r}}}
+  r=await sandbox(decl+code,ms,signal,pk);r.decl=isDecl&&!r.err;return r}
+C('js node',GV,'A JavaScript prompt in an isolated worker.',async(a,x)=>{while(a.length&&/^(-e|-p|--eval|--print)$/.test(a[0]))a=a.slice(1);const show=r=>{if(r.log)x.print(r.log);if(r.err)x.err(r.err);else if(!r.undef)x.print(r.val);else if(!r.log&&!r.decl)x.mute('undefined')};
   if(a.length||x.stdin!=null){show(await jsEval(a.length?a.join(' '):x.stdin,'',x.signal));return}
-  if(!x.tty)return usage(x);x.mute('JavaScript prompt. Each line runs in an isolated worker with a two-second limit. Type .exit or press Ctrl+C to leave.');x.btns([['leave js','.exit']]).querySelector('button').addEventListener('click',e=>{e.stopPropagation();e.preventDefault();if(S.reader)S.reader('.exit')},true);
+  if(!x.tty)return usage(x);x.mute('JavaScript prompt. Each line runs in an isolated worker with a two-second limit. Type .exit or press Ctrl+C to leave.');{const pn=Object.values(S.pkgs).map(p=>p.v);if(pn.length)x.mute('loaded packages: '+pn.join(', '))}x.btns([['leave js','.exit']]).querySelector('button').addEventListener('click',e=>{e.stopPropagation();e.preventDefault();if(S.reader)S.reader('.exit')},true);
   let decl='';for(;;){const l=await x.read('js > ');if(l==null||l.trim()==='.exit'||l.trim()==='exit')break;if(!l.trim())continue;const r=await jsEval(l,decl,x.signal);show(r);if(r.decl&&decl.length<8000)decl+=l+'\n';x.status=0}x.print('left js')},{u:'js [expression]'});
 const b64u=s=>b64d(s);
 C('jwt',GV,'Decode a token and explain its expiry.',(a,x)=>{const t=(a[0]||x.stdin||'').trim().replace(/^bearer\s+/i,'');if(!t)return usage(x);const p=t.split('.');if(p.length<2)return x.err('jwt: a token has three parts joined by dots.');let h,b;
@@ -1053,7 +1058,7 @@ C('world',GT,'Live clocks in several cities.',async(a,x)=>{const L=live(x),draw=
 const GN='npm commands',PKGS={brandfacts:'brandfacts',bfp:'brandfacts'};
 const NONODE='This terminal runs in your browser and has no Node. Built-in npm commands: npx brandfacts <brand or domain>';
 C('npx',GN,'Run a built-in npm command.',(a,x)=>{let i=0;while(a[i]==='-y'||a[i]==='--yes'||a[i]==='-q'||a[i]==='--quiet')i++;const name=String(a[i]||'').replace(/(.)@[^/]*$/,'$1').toLowerCase();
-  if(!Object.prototype.hasOwnProperty.call(PKGS,name)){x.err(NONODE);return 1}return x.run([PKGS[name],...a.slice(i+1)])},{u:'npx <package> <args>'});
+  if(!Object.prototype.hasOwnProperty.call(PKGS,name)){x.err(NONODE);x.mute('Pure JavaScript packages load into the js prompt with: npm install <name>');return 1}return x.run([PKGS[name],...a.slice(i+1)])},{u:'npx <package> <args>'});
 const BF='https://thebrandfacts.ai',BFUSE='Usage: brandfacts <brand or domain>   brandfacts products <brand or domain>   brandfacts products keyword <words>   brandfacts search <term>   Add --product for a product name, --limit and --page for more results, --json for the API response.';
 const bfq=v=>/^[\w.-]+$/.test(v)?v:'"'+String(v).replace(/(["\\$`])/g,'\\$1')+'"';
 const bfprice=p=>{const c=p.currency?p.currency+' ':'';return p.price_min==null?'':c+p.price_min+(p.price_max!=null&&String(p.price_max)!==String(p.price_min)?' to '+p.price_max:'')};
@@ -1113,6 +1118,41 @@ C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts 
   x.print('');x.print('Showing '+(off+1)+' to '+(off+res.length)+' of '+S2(total)+'.');
   if(j.next_offset!=null)x.btns([['more','brandfacts '+(mode==='search'?'search ':'products keyword ')+bfq(val)+(o.inn?' --in '+bfq(o.inn):'')+(lim?' --limit '+lim:'')+' --page '+(o.page+1)]]);
   x.src('The Brand Facts registry (thebrandfacts.ai)');return 0},{u:'brandfacts <brand or domain>'});
+
+/* ---------- npm install: a package loads into this tab and runs only inside the isolated js worker ---------- */
+S.pkgs={};
+const CDN='https://esm.sh',RESERVED=' break case catch class const continue debugger default delete do else enum export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield await async console print require self globalThis undefined NaN Infinity eval arguments postMessage ';
+function pkgVar(n){let v=n.replace(/^@[^/]+\//,'').replace(/[^A-Za-z0-9_$]+(.)?/g,(m,c)=>c?c.toUpperCase():'');if(!v||/^\d/.test(v)||RESERVED.includes(' '+v+' ')||v.startsWith('__'))v='_'+v;while(Object.values(S.pkgs).some(p=>p.v===v))v+='_';return v}
+let LOCK=null;const pkgLock=()=>LOCK||(LOCK=URL.createObjectURL(new Blob(['for(const k of["fetch","XMLHttpRequest","WebSocket","EventSource","importScripts","indexedDB","caches","BroadcastChannel","Worker"])try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch(e){}try{Object.defineProperty(self,"navigator",{value:Object.freeze({userAgent:"thecli",language:"en",platform:"web",hardwareConcurrency:1,onLine:false}),writable:false,configurable:false})}catch(e){}'],{type:'text/javascript'})));
+/* pkgLoad fetches the package as text, one module at a time, and turns each module into an in-memory address. No outside script runs on the page. */
+async function pkgLoad(spec,x){const st={map:{},count:0,bytes:0,urls:[],path:''},blob=c=>{const u=URL.createObjectURL(new Blob([c],{type:'text/javascript'}));st.urls.push(u);return u};let stub=null;const STUB=()=>stub||(stub=blob('export default {};'));
+  const t0=Date.now();
+  function mod(url){return st.map[url]||(st.map[url]=one(url))}
+  async function one(url){if(++st.count>400)throw new Error('it has more than 400 modules.');if(Date.now()-t0>45000)throw new Error('it took longer than 45 seconds to load.');
+    let r;try{r=await get(url,x,{type:'res',timeout:20000})}catch(e){if(e instanceof Int)throw e;throw new Error('the package source did not answer.')}
+    if(r.status===404){const e=new Error(st.count===1?'no package by that name.':'one of its modules is missing at the source.');e.status=404;throw e}if(!r.ok)throw new Error('the package source answered with status '+r.status+'.');
+    const base=r.url||url;let code=await r.text();st.bytes+=code.length;if(st.bytes>6e6)throw new Error('it is larger than 6 MB.');if(!st.path)st.path=r.headers.get('x-esm-path')||'';
+    const re=/(\bfrom\s*|\bimport\s*)(["'])([^"'\n]+)\2|\bimport\(\s*(["'])([^"'\n]+)\4\s*\)/g,specs=new Set();let m;while((m=re.exec(code)))specs.add(m[3]||m[5]);const rep={};
+    await Promise.all([...specs].map(async s=>{let u=null;try{u=new URL(s,base)}catch(e){}rep[s]=u&&u.protocol==='https:'&&u.host==='esm.sh'&&u.href!==url?await mod(u.href):STUB()}));
+    code=code.replace(re,(all,pre,q,s1,q2,s2)=>s1!=null?pre+q+rep[s1]+q:'import('+q2+rep[s2]+q2+')');return blob(code)}
+  let timer;try{st.entry=await Promise.race([mod(CDN+'/'+spec+'?bundle&target=es2022'),new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error('it took longer than 45 seconds to load.')),45000)})])}catch(e){st.urls.forEach(u=>URL.revokeObjectURL(u));throw e}finally{clearTimeout(timer)}return st}
+const pkgDrop=n=>{const p=S.pkgs[n];if(p){p.urls.forEach(u=>URL.revokeObjectURL(u));delete S.pkgs[n]}};
+C('npm',GN,'Load a pure JavaScript package into this tab for the js prompt.',async(a,x)=>{const sub=(a[0]||'').toLowerCase(),rest=a.slice(1).filter(t=>!t.startsWith('-'));
+  if(sub==='exec'||sub==='x')return x.run(['npx',...a.slice(1)]);
+  if(sub==='ls'||sub==='list'){const l=Object.values(S.pkgs);if(!l.length)return x.print('No packages are loaded. Load one with: npm install <name>');x.print('thecli tab');l.forEach((p,i)=>x.print((i===l.length-1?'└── ':'├── ')+p.name+'@'+p.version+'  as '+p.v+'  '+hsz(p.bytes)));x.mute('Packages live in this tab and are gone when it closes.');return 0}
+  if(['uninstall','remove','rm','un','r'].includes(sub)){if(!rest.length)return usage(x);for(const n of rest){if(S.pkgs[n]){pkgDrop(n);x.print('removed '+n)}else x.print(n+' is not loaded.')}return 0}
+  if(['install','i','add'].includes(sub)){if(!rest.length)return x.err('usage: npm install <name>');let st=0;
+    for(const spec of rest.slice(0,3)){const m=/^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)(?:@([\w.^~*-]+))?$/i.exec(spec);if(!m){x.err('npm: "'+cut(spec,40)+'" is not a package name.');st=1;continue}const name=m[1].toLowerCase();
+      if(Object.prototype.hasOwnProperty.call(PKGS,name)){x.print(name+' is built in. Run: '+PKGS[name]+' <brand or domain>');continue}
+      if(!S.pkgs[name]&&Object.keys(S.pkgs).length>=8){x.err('npm: eight packages are loaded. Remove one with: npm uninstall <name>');st=1;break}
+      x.req('GET '+CDN+'/'+spec);let l;try{l=await pkgLoad(spec,x)}catch(e){if(e instanceof Int)throw e;x.err('npm: '+name+': '+(e.message||e));st=1;continue}
+      pkgDrop(name);const ver=(/@([^/@]+)\//.exec(l.path.replace(/^\/@[^/]+\//,'/'))||[])[1]||m[2]||'latest',p={name,version:ver,v:pkgVar(name),entry:l.entry,urls:l.urls,bytes:l.bytes,count:l.count};S.pkgs[name]=p;
+      const t=await sandbox('const m=require('+JSON.stringify(name)+');return typeof m==="function"?"a function":Object.keys(m).length+" exports"',6000,x.signal,S.pkgs);
+      if(t.err){pkgDrop(name);x.err('npm: '+name+' loaded but did not start in the browser worker: '+cut(t.err,160));x.mute('Packages that need Node, files or the network stay outside this terminal.');st=1;continue}
+      x.print('added '+name+'@'+ver+' as '+p.v+' ('+l.count+(l.count===1?' module, ':' modules, ')+hsz(l.bytes)+', '+t.val+')');x.mute('It lives in this tab and runs inside the isolated js worker. Nothing is installed on your device.');
+      x.btns([['js Object.keys('+p.v+').slice(0,8)','js Object.keys('+p.v+').slice(0,8)'],['npm ls','npm ls']]);x.src('esm.sh (npm packages built for browsers)')}
+    return st}
+  x.print('npm here: npm install <name>, npm ls, npm uninstall <name>.');x.print('A package loads into this tab and runs in the isolated js prompt. Example: npm install lodash, then js \'lodash.chunk([1,2,3,4],2)\'');return sub?1:0},{u:'npm install <name>'});
 
 /* ---------- system views ---------- */
 const GY='system views';
@@ -1226,7 +1266,7 @@ C('reset','hidden','Clear the screen.',()=>{setTimeout(clearScreen,0)},{hidden:t
 C('hello hi hey','hidden','Say hello.',(a,x)=>x.print('Hello. Type help to see what this terminal can do.'),{hidden:true});
 
 /* ---------- safety: these names print the read-only message ---------- */
-'rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred'.split(' ').forEach(n=>C(n,'hidden','Read only.',(a,x)=>x.err(RO),{hidden:true}));
+'rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred'.split(' ').forEach(n=>C(n,'hidden','Read only.',(a,x)=>x.err(RO),{hidden:true}));
 
 /* ---------- start ---------- */
 for(const k of Object.keys(CM))if(!CM[k].hidden||/^(sudo|vim|exit|make|git)$/.test(k))FS.bin[k]='#!/bin/cli\n# built-in command: '+CM[k].name+'\n# '+CM[k].desc+'\n';

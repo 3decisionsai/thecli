@@ -205,6 +205,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 - `npx <package> <args>` - Run a built-in npm command.
 - `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
+- `npm install <name>` - Load a pure JavaScript package into this tab for the js prompt.
 
 ### system views
 
@@ -250,7 +251,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 These print "Read-only terminal. Files and systems stay as they are.":
 
-`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
+`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
 ## Run it locally
 
 No install is needed for the page itself.
@@ -318,11 +319,28 @@ C('shout', 'text filters', 'Print text in capitals.', (a, x) => {
 
 The terminal has no Node, so `npx <package>` runs a built-in command that stands in for the package. `npx brandfacts <brand or domain>` (second name `bfp`) is the first one. To add another, write its command with `C(...)` and add one line to the `PKGS` map: `{ packagename: 'commandname' }`. `npx name`, `npx -y name`, `npx name@version` and plain `name` then all run it. Any other package prints the list of built-in npm commands.
 
+### Packages in the js prompt
+
+`npm install <name>` loads a pure JavaScript package into the tab. `npm ls` lists what is loaded and `npm uninstall <name>` removes it. Then use it from `js`:
+
+```
+npm install lodash
+js 'lodash.chunk([1,2,3,4],2)'
+```
+
+How it works, and why it is safe:
+
+- The package is fetched as text from esm.sh, one module at a time. Each module becomes an in-memory (`blob:`) address. No outside script is ever added to the page.
+- The code runs only inside the isolated js worker, after a lockdown module removes network access. It has a time limit and no access to the page.
+- Nothing is installed on the visitor's device. Packages live in the tab and are gone when it closes.
+- Limits: 8 packages, 400 modules and 6 MB for one package. A package that needs Node, files or the network reports that it did not start.
+- The Content-Security-Policy allows `blob:` scripts for this. It allows no outside script host.
+
 Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rules and the wording rules.
 
 ## Data sources
 
-Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud and the Brand Facts registry (thebrandfacts.ai).
+Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai) and esm.sh (npm packages).
 
 ## License
 
