@@ -1,10 +1,10 @@
 # thecli.ai
 
-> thecli.ai is a free, open source web terminal. It is one page that looks and works like a real terminal and runs every command in the visitor's browser tab. It needs no login, sets no cookies and does no tracking. The source is MIT licensed.
+> thecli.ai is a free, open source web terminal. It is one page that looks and works like a real terminal and runs every command in the visitor's browser tab, including a real Linux machine, Node and Python in sandboxes. It needs no login, sets no cookies and does no tracking. The source is MIT licensed.
 
 ## What it does
 
-- Standard shell commands with pipes, `&&`, `;`, quotes, `$VAR` and `$(command)`: echo, grep, sed, awk, sort, jq, base64, sha256sum, calc and more, over a small read-only file system.
+- Standard shell commands with pipes, `&&`, `;`, quotes, `$VAR` and `$(command)`: echo, grep, sed, awk, sort, jq, base64, sha256sum, calc and more, over a small sample file system.
 - Network tools that run from the browser: `dig`, `nslookup`, `host`, `whois`, `curl` (headers and API keys work), `ping`, `http` timing, `myip`, `speedtest`.
 - Any domain: `scan <domain>` (DNS, registration, mail provider in one report), `mail <domain>` (SPF and DMARC explained in plain words), `propagation <domain>` (three public DNS services compared).
 - Developer tools: `jwt`, `cron`, `epoch`, `regex`, `diff`, `json`, `yaml`, `csv`, `password`, `qr`, a `js` prompt in an isolated worker.
@@ -37,5 +37,5 @@
 ## Facts
 
 - Price: free. License: MIT. Source: https://github.com/3decisionsai/thecli-
-- Safety: the terminal is read only. `rm`, `mv`, installs and output redirection print a read-only message. API keys typed into `curl` are masked on screen and never placed in the address bar.
+- Safety: everything is sandboxed in the browser tab. In the Linux machine, the Node box and Python you can create and delete files and install packages; all of it lives in the tab's memory, is gone when the tab closes, and leaves the device as it is. On the main prompt the sample files stay fixed, and `rm`, `mv` and output redirection point to `linux`. API keys typed into `curl` are masked on screen and never placed in the address bar.
 - All readers, people and programs, are welcome to read, link to and use this site.

@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>thecli.ai - a free web terminal</title>
-<meta name="description" content="A free, open source terminal in your browser. Shell commands, network tools, device sensors, live data, developer tools, games, Linux, macOS and Windows profiles, and a Node box for npm and npx. No login, no tracking.">
+<meta name="description" content="A free, open source terminal in your browser. Shell commands, network tools, device sensors, live data, developer tools, games, a real Linux, Node with npm and npx, and Python, each in a sandbox inside the tab. No login, no tracking.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="thecli.ai - a free web terminal">
-<meta property="og:description" content="A free, open source terminal in your browser. Network tools, device sensors, live data, developer tools and games.">
+<meta property="og:description" content="A free, open source terminal in your browser. A real Linux, Node and Python in sandboxes, plus network tools, live data, developer tools and games.">
 <meta property="og:url" content="https://thecli.ai/">
 <meta property="og:image" content="https://thecli.ai/og.png">
 <meta property="og:image:width" content="1200">
@@ -21,7 +21,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="thecli">
 <link rel="canonical" href="https://thecli.ai/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"thecli.ai","alternateName":"thecli","url":"https://thecli.ai/","description":"A free, open source terminal that runs in your browser. Standard shell commands with pipes, network tools (dig, whois, curl, ping, DNS and mail checks), device sensors, live data, developer tools, games, switchable Linux, macOS and Windows profiles, and a full Node box for npm, npx and node.","applicationCategory":"DeveloperApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","codeRepository":"https://github.com/3decisionsai/thecli-","featureList":["Shell commands with pipes","DNS, WHOIS, curl and ping from the browser","SPF and DMARC check in plain words","Speed test","JWT, cron, regex, JSON, YAML and QR tools","Linux, macOS and Windows machine profiles","npm install, npx and node in a sandboxed Node box","Read only, no login, no tracking"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"thecli.ai","alternateName":"thecli","url":"https://thecli.ai/","description":"A free, open source terminal that runs in your browser. Standard shell commands with pipes, network tools (dig, whois, curl, ping, DNS and mail checks), device sensors, live data, developer tools, games, a real Linux machine, a full Node box for npm, npx and node, and Python, each sandboxed inside the tab.","applicationCategory":"DeveloperApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","codeRepository":"https://github.com/3decisionsai/thecli-","featureList":["Shell commands with pipes","DNS, WHOIS, curl and ping from the browser","SPF and DMARC check in plain words","Speed test","JWT, cron, regex, JSON, YAML and QR tools","Linux, macOS and Windows machine profiles","A real Linux machine in the tab: create, edit and delete files","npm install, npx and node in a sandboxed Node box","Python 3.14 with pip, numpy and pandas","Sandboxed in the tab: files and packages live in its memory","No login, no cookies, no tracking"]}</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23101010'/%3E%3Cpath d='M7 10l7 6-7 6' stroke='%23fff' stroke-width='3' fill='none'/%3E%3Crect x='16' y='20' width='9' height='3' fill='%23fff'/%3E%3C/svg%3E">
@@ -85,7 +85,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 <noscript>thecli.ai is a terminal that runs in your browser. It needs JavaScript.</noscript>
 <script>
 (()=>{'use strict';
-/* thecli.ai - one page, read only. Every command runs in this browser tab. */
+/* thecli.ai - one page. Every command runs in this browser tab; Linux, Node and Python run in sandboxed frames. */
 const D=document,W=window,$=s=>D.querySelector(s);
 const term=$('#term'),out=$('#out'),pl=$('#pl'),inp=$('#in'),ty=$('#ty'),cur=$('#cur'),ty2=$('#ty2'),psEl=$('#ps');
 const REPO='https://github.com/3decisionsai/thecli-',SITE='https://thecli.ai',VERSION='1.0.0';
@@ -190,7 +190,7 @@ async function expand(t,x){let o='',i=0;
 async function word(w,x){let o='';for(let k=0;k<w.length;k++){const g=w[k];
     if(g.q==="'")o+=g.t;else{let t=g.t;if(!g.q&&k===0&&(t==='~'||t.startsWith('~/')))t=S.env.HOME+t.slice(1);o+=await expand(t,x)}}
   return o.replace(/\u0001/g,'$')}
-const RO='Read-only terminal. Files and systems stay as they are.';
+const RO='These sample files stay fixed. Type linux for a real shell where this runs.';
 async function runLine(line,blk,signal,tty,depth=0){
   const T=lex(line),seqs=[];let p=[[]],redir=0,conn=';';
   for(const t of T){
@@ -361,10 +361,10 @@ function opts(a,valued=''){const V=valued.split(' ').filter(Boolean),f={},r=[];
   return {f,r}}
 function download(name,blob){const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.className='hide';D.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
 
-/* ---------- virtual file system (read only) ---------- */
+/* ---------- sample file system (fixed) ---------- */
 const FSDATE=new Date('2026-12-25T12:00:00Z');
 const FS={home:{guest:{
-  'readme.txt':'Welcome to thecli.ai.\n\nThis is a small read-only file system inside your browser tab.\nTry: ls, cat notes.md, tree, find . -name "*.txt"\nTry a pipe: cat colors.csv | sort | head -3\n',
+  'readme.txt':'Welcome to thecli.ai.\n\nThis is a small sample file system inside your browser tab.\nFor a real one where you can make and delete files, type linux.\nTry: ls, cat notes.md, tree, find . -name "*.txt"\nTry a pipe: cat colors.csv | sort | head -3\n',
   'notes.md':'# Notes\n\n- Every command runs in this tab.\n- Type help to see the full list.\n- Pipes work: cat todo.txt | grep -n pipe | wc -l\n- Share a view with the share command.\n',
   'todo.txt':'learn one new command\ntry a pipe\ncheck the weather\nplay a round of snake\nscan a domain\n',
   'colors.csv':'name,hex,use\nbackground,#101010,page\ntext,#c8c8c8,output\nhighlight,#ffffff,commands\nmuted,#8a8a8a,prompt\nrule,#2a2a2a,lines\n',
@@ -374,7 +374,7 @@ const FS={home:{guest:{
   etc:{hostname:'thecli\n',motd:'thecli.ai - a free, open source web terminal.\n','os-release':'NAME="thecli"\nVERSION="'+VERSION+'"\nID=thecli\nHOME_URL="'+SITE+'"\n',hosts:'127.0.0.1 localhost\n::1 localhost\n',shells:'/bin/cli\n'},
   bin:{},tmp:{},
   usr:{share:{doc:{'LICENSE':'MIT License. Full text: '+REPO+'/blob/main/LICENSE\n'}}},
-  var:{log:{'boot.log':'[ok] screen ready\n[ok] prompt ready\n[ok] file system mounted read only\n[ok] network tools on demand\n'}}};
+  var:{log:{'boot.log':'[ok] screen ready\n[ok] prompt ready\n[ok] sample file system mounted\n[ok] linux, node and python boxes on demand\n[ok] network tools on demand\n'}}};
 const isDir=n=>n!==null&&typeof n==='object';
 function norm(p){p=p||'.';if(S.machine==='windows')p=p.replace(/^[A-Za-z]:/,'').replace(/\\/g,'/').replace(/^\/Users\/guest/i,'/home/guest');if(p==='~'||p.startsWith('~/'))p=S.env.HOME+p.slice(1);if(!p.startsWith('/'))p=S.env.PWD+'/'+p;const o=[];for(const s of p.split('/')){if(!s||s==='.')continue;if(s==='..')o.pop();else o.push(s)}return '/'+o.join('/')}
 function node(p){let n=FS;for(const s of norm(p).split('/').filter(Boolean)){if(!isDir(n)||!Object.prototype.hasOwnProperty.call(n,s))return undefined;n=n[s]}return n}
@@ -401,7 +401,7 @@ C('help','start','List every command.',(a,x)=>{
   x.print('');},{u:'help [command]'});
 C('man','start','Explain one command.',(a,x)=>{if(!a[0])return usage(x);const c=CM[a[0]];if(!c)return x.err('man: no entry for '+a[0]);
   x.head(c.name);x.print(c.desc);if(c.u)x.print('usage: '+c.u);if(c.names.length>1)x.print('also: '+c.names.slice(1).join(', '))},{u:'man <command>'});
-C('about','start','What this site is.',(a,x)=>{x.head('thecli.ai');x.print('A free, open source terminal that runs in your browser tab.');x.print('It reads and shows. Every command leaves your device and every other system as it is.');x.print('npm install, npx and node run in a sandboxed Node box inside this tab.');x.print('Free for everyone: open to all, with zero ads, zero cookies and zero tracking.');x.link(REPO,REPO,'source: ');x.print('license: MIT')});
+C('about','start','What this site is.',(a,x)=>{x.head('thecli.ai');x.print('A free, open source terminal that runs in your browser tab.');x.print('A real Linux, Node and Python each run in a sandbox inside this tab. Make files, install packages, delete them.');x.print('All of it lives in this tab\'s memory and is gone when the tab closes. Your device stays as it is.');x.print('Free for everyone: open to all, with zero ads, zero cookies and zero tracking.');x.link(REPO,REPO,'source: ');x.print('license: MIT')});
 C('source','start','Repository link and license.',(a,x)=>{x.link(REPO,REPO);x.print('license: MIT')});
 C('theme','start','Switch between dark and light.',(a,x)=>{const t=a[0]||(theme()==='dark'?'light':'dark');if(!['dark','light'].includes(t))return usage(x);setTheme(t);x.print('theme: '+t)},{u:'theme [dark|light]'});
 C('clear cls','start','Clear the screen.',()=>{setTimeout(clearScreen,0)});
@@ -676,7 +676,7 @@ C('curl',G5,'Request an https address. Headers and API keys work.',async(a,x)=>{
     else if(t==='--json'){q.body=nx();q.headers['content-type']='application/json';q.headers.accept=q.headers.accept||'application/json'}
     else if(t==='-u'||t==='--user')q.headers.authorization='Basic '+b64e(nx());
     else if(t==='-A'||t==='--user-agent')nx();else if(t==='--direct')q.mode='direct';else if(t==='--relay')q.mode='relay';
-    else if(t==='-o'||t==='--output'||t==='-O'||t==='--remote-name'||t==='-T'||t==='--upload-file'||t==='-F'||t==='--form'){return x.err(RO)}
+    else if(t==='-o'||t==='--output'||t==='-O'||t==='--remote-name'||t==='-T'||t==='--upload-file'||t==='-F'||t==='--form'){return x.err('curl here prints to the screen. To save a file, type linux and use wget there.')}
     else if(/^-[sSkfg]+$/.test(t)||t==='--silent'||t==='--compressed'||t==='--fail'||t==='--url'){}
     else if(t.startsWith('-'))return x.err('curl: option '+t+' is outside this curl. Options: -I -i -v -L -X -H -d --json -u --direct --relay');
     else q.url=q.url||t}
@@ -684,7 +684,7 @@ C('curl',G5,'Request an https address. Headers and API keys work.',async(a,x)=>{
   let u;try{u=new URL(q.url)}catch(e){return x.err('curl: "'+cut(q.url,60)+'" is not an address')}
   if(u.protocol!=='https:')return x.err('curl: this curl speaks https. Example: curl https://example.com');
   q.method=q.method||(head?'HEAD':q.body!=null?'POST':'GET');
-  if(!['GET','HEAD','POST'].includes(q.method))return x.err('curl: this terminal sends GET, HEAD and POST. '+RO);
+  if(!['GET','HEAD','POST'].includes(q.method))return x.err('curl: this terminal sends GET, HEAD and POST.');
   q.url=u.href;q.secret=mask(a.join(' '))!==a.join(' ')||!!q.headers.authorization||!!q.headers.cookie;q.wantHeaders=head||inc||verb;
   let r,hops=0;
   for(;;){x.req(q.method+' '+mask(q.url));if(verb)for(const k of Object.keys(q.headers))x.mute('> '+k+': '+mask(k+': '+q.headers[k]).slice(k.length+2));
@@ -1448,24 +1448,24 @@ C('install',GH,'Add this site to your home screen.',async(a,x)=>{const os=osName
 const leave={vim:'To leave vim: press Esc, type :q! and press Enter.',vi:'To leave vi: press Esc, type :q! and press Enter.',nvim:'To leave nvim: press Esc, type :q! and press Enter.',nano:'To leave nano: press Ctrl+X.',emacs:'To leave emacs: press Ctrl+X, then Ctrl+C.'};
 C('vim vi nvim nano emacs','hidden','How to leave an editor.',(a,x)=>{x.print(leave[x.name]);x.mute('You are already out. This terminal shows files with cat.')},{hidden:true});
 C('exit logout quit bye','hidden','Say goodbye.',async(a,x)=>{x.print('Goodbye. The terminal stays open for when you come back.');try{await x.sleep(1300)}catch(e){}setTimeout(()=>{clearScreen();setAddr('')},0)},{hidden:true});
-C('sudo','hidden','Permission check.',(a,x)=>{if(a.join(' ').toLowerCase()==='make me a sandwich')return x.print('Okay.');x.err('Permission denied. This terminal is read only.');return 1},{hidden:true});
+C('sudo','hidden','Permission check.',(a,x)=>{if(a.join(' ').toLowerCase()==='make me a sandwich')return x.print('Okay.');x.err('Permission denied. For a real shell, type linux.');return 1},{hidden:true});
 C('make','hidden','The classic.',(a,x)=>{if(a.join(' ').toLowerCase()==='me a sandwich')return x.print('What? Make it yourself.');return x.err(RO)},{hidden:true});
 C('git','hidden','What git does.',(a,x)=>{x.print('In a real terminal, git tracks changes to files. This site\'s source:');x.link(REPO,REPO)},{hidden:true});
 C('reset','hidden','Clear the screen.',()=>{setTimeout(clearScreen,0)},{hidden:true});
 C('hello hi hey','hidden','Say hello.',(a,x)=>x.print('Hello. Type help to see what this terminal can do.'),{hidden:true});
 
-/* ---------- safety: these names print the read-only message ---------- */
-'rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred'.split(' ').forEach(n=>C(n,'hidden','Read only.',(a,x)=>x.err(RO),{hidden:true}));
+/* ---------- these names point to the Linux machine ---------- */
+'rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred'.split(' ').forEach(n=>C(n,'hidden','Runs in linux.',(a,x)=>x.err(RO),{hidden:true}));
 
 /* ---------- start ---------- */
 for(const k of Object.keys(CM))if(!CM[k].hidden||/^(sudo|vim|exit|make|git)$/.test(k))FS.bin[k]='#!/bin/cli\n# built-in command: '+CM[k].name+'\n# '+CM[k].desc+'\n';
-C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecli.ai commands','','Every command runs in the browser tab. The terminal is read only.',''];for(const g of GR){if(g==='hidden')continue;o.push('## '+g,'');const seen=new Set();for(const k of Object.keys(CM)){const c=CM[k];if(c.group!==g||c.hidden||seen.has(c.name))continue;seen.add(c.name);o.push('- `'+(c.u||c.name)+'` - '+c.desc)}o.push('')}
-  o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. This terminal is read only."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## read-only names','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Read only.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
+C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecli.ai commands','','Every command runs in the browser tab. Linux, Node and Python run in sandboxes there, in memory.',''];for(const g of GR){if(g==='hidden')continue;o.push('## '+g,'');const seen=new Set();for(const k of Object.keys(CM)){const c=CM[k];if(c.group!==g||c.hidden||seen.has(c.name))continue;seen.add(c.name);o.push('- `'+(c.u||c.name)+'` - '+c.desc)}o.push('')}
+  o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## names that point to linux','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Read only.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
 const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
 function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   if(PATHN==='/v2'){x.print('thecli.ai v2. Full Node in your browser tab: npm install, npx and node, inside a sandboxed box.');x.print('');for(const [n,d,r,f] of [['npx cowsay hello','run a package command','npx cowsay hello'],['npm install','add a package from npm','','npm install '],['node -e','run JavaScript in Node','','node -e "console.log(process.version)"'],['box','any shell command in the box','','box '],['help','every command','help']])x.row(n,d,r,f||'');return}
-  x.print('thecli.ai. A free, open source terminal that runs in your browser.');x.print('');
+  x.print('thecli.ai. A free, open source terminal that runs in your browser.');x.print('Real Linux, Node and Python, each in a sandbox inside this tab.');x.print('');
   for(const [n,d,f] of [['help','every command'],['myip','your address and connection'],['scan','one report on any domain','scan '],['weather','now and three days','weather '],['speedtest','latency, download, upload'],...(V2?[['npx','run any npm package, with real Node','npx cowsay hello']]:[]),['linux','turn on a real Linux in this tab'],['python','a real Python prompt'],['qr','draw a scannable code','qr '],['snake','a quick game'],['about','what this site is']])x.row(n,d,n,f||'')}
 size();
 const Q=new URLSearchParams(location.search).get('run');

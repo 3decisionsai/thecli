@@ -1,6 +1,6 @@
 # thecli.ai commands
 
-Every command runs in the browser tab. The terminal is read only.
+Every command runs in the browser tab. Linux, Node and Python run in sandboxes there, in memory.
 
 ## start
 
@@ -219,12 +219,12 @@ Every command runs in the browser tab. The terminal is read only.
 
 - `vim` - To leave vim: press Esc, type :q! and press Enter.
 - `exit` - Prints a goodbye line and clears the screen.
-- `sudo <anything>` - Prints "Permission denied. This terminal is read only."
+- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."
 - `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.
 - `help` three times in a row - Prints the hidden list.
 
-## read-only names
+## names that point to linux
 
-These print "Read-only terminal. Files and systems stay as they are.":
+These print "These sample files stay fixed. Type linux for a real shell where this runs.":
 
 `rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).

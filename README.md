@@ -2,9 +2,9 @@
 
 A free, open source web terminal. Live at https://thecli.ai
 
-It is one page that looks and works like a real terminal. It accepts standard terminal commands, pipes and operators, plus network tools, device and sensor views, live data, developer tools and games. It works on a phone and on a desktop.
+It is one page that looks and works like a real terminal. It accepts standard terminal commands, pipes and operators, boots a real Linux, runs Node and Python, and adds network tools, device and sensor views, live data, developer tools and games. It works on a phone and on a desktop.
 
-- **Read only.** No command can change, install or delete anything on any system.
+- **Sandboxed.** A real Linux, a Node box and Python run in sandboxes inside the tab. There you can create, edit and delete files and install packages. All of it lives in the tab's memory and is gone when the tab closes. Your device stays as it is.
 - **Free.** No login, no payment, no ads, no cookies and no tracking.
 - **In your browser.** Every command runs in the browser tab. History lives in the tab only.
 - **Open source.** MIT license.
@@ -13,13 +13,14 @@ A blank terminal is at https://thecli.ai/x. The site includes a full Node box fo
 
 ## How it is built
 
-- `site/index.html` is the whole site: one static HTML file with inline CSS and inline JavaScript. No framework, no build step, no outside scripts, fonts or images.
+- `site/index.html` is the terminal page: one HTML file with inline CSS and inline JavaScript. No framework, no build step, no outside scripts, fonts or images.
 - The page loads nothing from other sites until the user runs a command that needs it.
 - `site/_headers` sets the Content-Security-Policy and the other security headers.
 - `site/sw.js` and `site/manifest.webmanifest` give the offline copy. The page registers the offline cache when the user runs `install`.
 - `src/worker.js` is one small Worker, the relay.
 - `site/node/` holds the v2 Node box: `box.html`, `engine.js` and the bundled runtime.
 - `site/vm/` holds the Linux machine: the v86 emulator, a BIOS and a small Linux image.
+- `site/py/` holds Python: Pyodide and the browser builds of numpy and pandas.
 
 ### Why there is a Worker
 
@@ -33,7 +34,7 @@ A browser tab can read another site only when that site allows it. `curl` and `h
 
 The same Worker also sets the headers for the Node box files under `/node/`, the Linux machine files under `/vm/` and the Python files under `/py/` (see below). It adds no logic there.
 
-Every other command runs with no server.
+The relay also carries web requests made inside the Linux machine. Every other command runs with no server.
 
 ## Version 2: the Node box
 
@@ -300,13 +301,13 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 - `vim` - To leave vim: press Esc, type :q! and press Enter.
 - `exit` - Prints a goodbye line and clears the screen.
-- `sudo <anything>` - Prints "Permission denied. This terminal is read only."
+- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."
 - `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.
 - `help` three times in a row - Prints the hidden list.
 
-### read-only names
+### names that point to linux
 
-These print "Read-only terminal. Files and systems stay as they are.":
+These print "These sample files stay fixed. Type linux for a real shell where this runs.":
 
 `rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
 ## Run it locally

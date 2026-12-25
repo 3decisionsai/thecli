@@ -6,9 +6,9 @@ A change is ready to merge when it follows the three sets of rules below.
 
 ## Safety rules
 
-1. The terminal is read only. No command changes, installs or deletes anything on any system.
-2. `rm`, `mv`, `cp`, `chmod`, `chown`, `mkdir`, `touch`, `apt`, `brew`, `pip install`, `kill`, `shutdown` and output redirection (`>`) print the short read-only message.
-   `npm install <name>` and `npx <package>` are the exceptions: they install into the Node box, an in-memory file system inside a sandboxed frame in the tab. They install nothing on any device. At `/v1`, the classic terminal, `npm install` instead loads a pure JavaScript package into the isolated `js` worker.
+1. Everything stays inside the browser tab. The Linux machine, the Node box and Python are sandboxes where files and packages can be created, changed and deleted in the tab's memory. No command changes, installs or deletes anything on the visitor's device or on any other system.
+2. On the main prompt the sample file tree stays fixed: `rm`, `mv`, `cp`, `chmod`, `chown`, `mkdir`, `touch`, `apt`, `brew`, `kill`, `shutdown` and output redirection (`>`) print the short message that points to `linux`, where they run for real.
+   `npm install <name>` and `npx <package>` install into the Node box, an in-memory file system inside a sandboxed frame in the tab. `pip install <name>` loads a package into the Python box the same way. They install nothing on any device. At `/v1`, the classic terminal, `npm install` instead loads a pure JavaScript package into the isolated `js` worker.
 3. An unknown command prints `cli: command not found: <name>` and sets `$?` to 127.
 4. Input is limited to 500 characters. Fetched text is limited to 60,000 characters.
 5. Escape all output before you print it. Use `x.print`, `x.node` with `textContent`, or `el(tag, cls, text)`. Never insert fetched HTML into the page. Never use `innerHTML` with outside data.
@@ -19,7 +19,7 @@ A change is ready to merge when it follows the three sets of rules below.
 10. Never put a key, token or password in the address bar, the share link, the history listing or the saved session. Pass text through `mask()` before you draw or keep it.
 11. No login, no payment, no ads, no cookies, no tracking, no analytics. Store nothing on a server. History lives in the tab only.
 12. Put no key, token or account id in the repository.
-13. curl sends GET, HEAD and POST. Other methods print the read-only message.
+13. curl sends GET, HEAD and POST. Other methods print a one-line message that says so.
 
 ## The relay
 
