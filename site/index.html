@@ -250,8 +250,8 @@ function ctrlC(){const v=inp.value;if(S.live||S.reader||S.busy)interrupt();else{
 function histMove(d){const n=S.hist.length;if(!n)return;if(S.hpos<0){if(d<0)return;S.draft=inp.value;S.hpos=n-1}else{S.hpos-=d;if(S.hpos>=n){S.hpos=-1;setVal(S.draft);return}if(S.hpos<0)S.hpos=0}setVal(S.hist[S.hpos])}
 function complete(){const pos=inp.selectionStart??inp.value.length,v=inp.value.slice(0,pos),rest=inp.value.slice(pos);
   const wd=/[^\s|;&]*$/.exec(v)[0],before=v.slice(0,v.length-wd.length);
-  const isCmd=/(^|[|;&]\s*|(^|\s)(sudo|man|which|type|tldr|time|help)\s+)$/.test(before);
-  const c=isCmd?Object.keys(CM).filter(n=>n.startsWith(wd)&&!CM[n].hidden).sort():fsComplete(wd);
+  const isCmd=/(^|[|;&]\s*|(^|\s)(sudo|man|which|type|tldr|time|help)\s+)$/.test(before),isPkg=/(^|[|;&]\s*)npx\s+(-y\s+|--yes\s+)?$/.test(before);
+  const c=isPkg?Object.keys(PKGS).filter(n=>n.startsWith(wd)).sort():isCmd?Object.keys(CM).filter(n=>n.startsWith(wd)&&!CM[n].hidden).sort():fsComplete(wd);
   if(!c.length)return;
   if(c.length===1){const s=before+c[0]+(c[0].endsWith('/')?'':' ');setVal(s+rest,s.length);return}
   let pre=c[0];for(const k of c)while(!k.startsWith(pre))pre=pre.slice(0,-1);
@@ -1048,6 +1048,72 @@ C('countdown',GT,'Count down to a date.',async(a,x)=>{const t=a.join(' ');if(!t)
 const CITIES=[['Honolulu','Pacific/Honolulu'],['Los Angeles','America/Los_Angeles'],['Denver','America/Denver'],['Chicago','America/Chicago'],['New York','America/New_York'],['São Paulo','America/Sao_Paulo'],['UTC','UTC'],['London','Europe/London'],['Paris','Europe/Paris'],['Cairo','Africa/Cairo'],['Dubai','Asia/Dubai'],['Mumbai','Asia/Kolkata'],['Singapore','Asia/Singapore'],['Tokyo','Asia/Tokyo'],['Sydney','Australia/Sydney']];
 C('world',GT,'Live clocks in several cities.',async(a,x)=>{const L=live(x),draw=()=>{const now=new Date();L.set(CITIES.map(([n,z])=>{try{return pad(n,13)+new Intl.DateTimeFormat('en-US',{timeZone:z,weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now)}catch(e){return pad(n,13)+NA}}).join('\n')+'\n'+pad('here',13)+now.toLocaleTimeString('en-US',{weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}))};draw();L.every(1000,draw);await L.done});
 
+/* ---------- built-in npm commands ---------- */
+/* PKGS maps an npm package name to the built-in command that stands in for it. Add new ones here. */
+const GN='npm commands',PKGS={brandfacts:'brandfacts',bfp:'brandfacts'};
+const NONODE='This terminal runs in your browser and has no Node. Built-in npm commands: npx brandfacts <brand or domain>';
+C('npx',GN,'Run a built-in npm command.',(a,x)=>{let i=0;while(a[i]==='-y'||a[i]==='--yes'||a[i]==='-q'||a[i]==='--quiet')i++;const name=String(a[i]||'').replace(/(.)@[^/]*$/,'$1').toLowerCase();
+  if(!Object.prototype.hasOwnProperty.call(PKGS,name)){x.err(NONODE);return 1}return x.run([PKGS[name],...a.slice(i+1)])},{u:'npx <package> <args>'});
+const BF='https://thebrandfacts.ai',BFUSE='Usage: brandfacts <brand or domain>   brandfacts products <brand or domain>   brandfacts products keyword <words>   brandfacts search <term>   Add --product for a product name, --limit and --page for more results, --json for the API response.';
+const bfq=v=>/^[\w.-]+$/.test(v)?v:'"'+String(v).replace(/(["\\$`])/g,'\\$1')+'"';
+const bfprice=p=>{const c=p.currency?p.currency+' ':'';return p.price_min==null?'':c+p.price_min+(p.price_max!=null&&String(p.price_max)!==String(p.price_min)?' to '+p.price_max:'')};
+C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts registry.',async(a,x)=>{
+  const o={json:false,product:false,limit:null,page:1,inn:null,help:false},w=[];
+  for(let i=0;i<a.length;i++){const t=a[i];let m;
+    if(t==='--json')o.json=true;else if(t==='--product')o.product=true;else if(t==='--help'||t==='-h')o.help=true;else if(t==='-y'||t==='--yes'){}
+    else if(t==='--limit'||t==='--page'||t==='--in'){const v=a[++i]??'';if(t==='--limit')o.limit=v;else if(t==='--page')o.page=v;else o.inn=v}
+    else if((m=/^--(limit|page|in)=(.*)$/.exec(t))){if(m[1]==='limit')o.limit=m[2];else if(m[1]==='page')o.page=m[2];else o.inn=m[2]}
+    else w.push(t)}
+  const sub=(w[0]||'').toLowerCase();let mode='lookup',words=w;
+  if(o.help||!w.length||(sub==='help'&&w.length===1)){x.print(BFUSE);return 0}
+  if(sub==='facts'){words=w.slice(1)}
+  else if(sub==='search'||sub==='keyword'){mode='search';words=w.slice(1)}
+  else if(sub==='products'||sub==='product'){if((w[1]||'').toLowerCase()==='keyword'){mode='pk';words=w.slice(2)}else{mode='products';words=w.slice(1)}}
+  const val=words.join(' ').replace(/\s+/g,' ').trim().replace(/^(["'])(.*)\1$/,'$2');
+  if(!val){x.print(BFUSE);return 0}
+  if(val.length>120)return x.err('That value is too long.');
+  o.page=Math.max(1,parseInt(o.page)||1);const lim=o.limit==null?null:clamp(parseInt(o.limit)||10,1,50),E=encodeURIComponent;let path;
+  if(mode==='lookup'||mode==='products'){const d=val.replace(/^https?:\/\//i,'').replace(/[/?#].*$/,'');
+    path=o.product?'/v1/facts?product='+E(val):/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(d)?'/v1/facts?domain='+E(d.toLowerCase()):'/v1/facts?brand='+E(val);if(mode==='products')path+='&include=products'}
+  else{const size=lim||(mode==='search'?10:20);path=mode==='search'?'/v1/search?q='+E(val):'/v1/products?q='+E(val)+(o.inn?'&brand='+E(o.inn):'');if(lim)path+='&limit='+lim;if(o.page>1)path+='&offset='+(o.page-1)*size}
+  x.req('GET '+BF+path);let j,r;
+  for(let n=1;;n++){
+    try{r=await get(BF+path,x,{type:'res',headers:{accept:'application/json'},timeout:15000})}catch(e){if(e instanceof Int)throw e;return x.err('The Brand Facts registry could not be reached.')}
+    let tx='';try{tx=await r.text()}catch(e){}try{j=JSON.parse(tx)}catch(e){j=null}
+    if(!r.ok){const er=(j&&j.error)||{};x.err(r.status+(er.code?' '+er.code:'')+(er.message?': '+er.message:typeof er==='string'?': '+er:''));
+      if(r.status===429)x.print('Lookups with no key are limited to 10 a minute. Try again in a minute.');
+      const sg=Array.isArray(er.suggestions)?er.suggestions.slice(0,6):[];if(sg.length){x.print('Closest records:');x.btns(sg.map(s=>{const nm=typeof s==='string'?s:(s.name||s.domain||s.record||''),key=typeof s==='string'?s:(s.domain||s.record||s.name||'');return [cut(nm,40),'brandfacts '+bfq(key)]}).filter(b=>b[0]))}
+      return 1}
+    if(!j||typeof j!=='object')return x.err('The Brand Facts registry sent an answer this page cannot read.');
+    const wait=j.status==='adding'||(j.products&&j.products.status==='reading');if(!wait||n>=6)break;
+    if(x.tty&&n===1)x.mute(j.status==='adding'?'adding this record ...':'reading the store catalog ...');await x.sleep(2500)}
+  if(o.json){x.print(JSON.stringify(j,null,2).slice(0,MAXTEXT));return 0}
+  const S2=v=>v==null?'':String(v);
+  if(mode==='lookup'||mode==='products'){
+    if(j.status==='adding'){x.print(S2(j.summary)||'The record is being added. Run the command again in a few seconds.');return 0}
+    if(mode==='products'){const p=j.products||{},items=Array.isArray(p.items)?p.items:[];x.head('# '+S2(j.name)+'  '+S2(j.domain||j.record));
+      if(p.status==='reading'){x.print('The store catalog is being read. Run the command again in a few seconds.');return 0}
+      if(!items.length){x.print('No product matches.');if(j.page)x.link(S2(j.page),S2(j.page));return 0}
+      x.print([S2(p.product_count??items.length)+' products',S2(p.currency),'read '+S2(p.read_on||j.read_on),S2(p.store_url)].filter(Boolean).join(', '));x.print('');
+      for(const it of items.slice(0,20)){x.print('  '+[cut(S2(it.title),140),bfprice(Object.assign({currency:p.currency},it)),S2(it.type),it.available===false?'sold out':''].filter(Boolean).join('  '));if(it.source)x.print('    '+cut(S2(it.source),300),'m')}
+      if(items.length>20)x.mute('first 20 of '+S2(p.product_count??items.length)+'. Find more: brandfacts products keyword <words> --in '+S2(j.domain||j.name));
+      if(j.page){x.print('');x.link(S2(j.page),S2(j.page))}}
+    else{x.head('# '+S2(j.name)+'  '+S2(j.record||j.domain));x.print(S2(j.fact_count??(j.facts||[]).length)+' facts, read '+S2(j.read_on)+(j.parent&&j.parent.name?', product of '+S2(j.parent.name):''));
+      if(j.summary){x.print('');x.print(S2(j.summary))}
+      const secs=[],by={};for(const f of Array.isArray(j.facts)?j.facts:[]){const s=S2(f.section)||'Facts';if(!by[s]){by[s]=[];secs.push(s)}by[s].push(f)}
+      for(const s of secs){x.print('');x.head('## '+s);for(const f of by[s]){x.print('  '+(f.label?S2(f.label)+': ':'')+S2(f.statement));if(f.source)x.print('    source: '+cut(S2(f.source),300),'m')}}
+      if(j.page){x.print('');x.link(S2(j.page),S2(j.page))}}
+    x.src('The Brand Facts registry (thebrandfacts.ai)');return 0}
+  const res=Array.isArray(j.results)?j.results:[],off=parseInt(j.offset)||0,total=j.total??j.matches??res.length;
+  if(!res.length){x.print(o.page>1||off>0?'No more results.':mode==='search'?'No record matches.':'No product matches.');return 1}
+  if(mode==='search'){res.forEach((it,i)=>{if(i)x.print('');const nm=S2(it.name||it.domain||it.record),isP=it.type==='product',key=S2(it.domain||it.record||it.name);
+      const d=el('div','o'),b=el('button','b',cut(nm,60));b.type='button';b.dataset.run=isP?'brandfacts "'+nm.replace(/(["\\$`])/g,'\\$1')+'" --product':'brandfacts '+bfq(key);d.append(b,el('span','m','  '+S2(it.domain||it.record)));x.node(d,nm+'  '+S2(it.domain||it.record));
+      if(it.summary)x.print(S2(it.summary));if(it.page)x.link(S2(it.page),S2(it.page))})}
+  else{x.print(S2(total)+' matches for "'+S2(j.query??val)+'"');x.print('');for(const it of res){x.print('  '+[cut(S2(it.title),140),S2(it.brand),bfprice(it),S2(it.type),it.available===false?'sold out':''].filter(Boolean).join('  '));if(it.source)x.print('    '+cut(S2(it.source),300),'m')}}
+  x.print('');x.print('Showing '+(off+1)+' to '+(off+res.length)+' of '+S2(total)+'.');
+  if(j.next_offset!=null)x.btns([['more','brandfacts '+(mode==='search'?'search ':'products keyword ')+bfq(val)+(o.inn?' --in '+bfq(o.inn):'')+(lim?' --limit '+lim:'')+' --page '+(o.page+1)]]);
+  x.src('The Brand Facts registry (thebrandfacts.ai)');return 0},{u:'brandfacts <brand or domain>'});
+
 /* ---------- system views ---------- */
 const GY='system views';
 function browserName(){const u=navigator.userAgent,d=navigator.userAgentData;if(d&&d.brands){const b=d.brands.find(b=>!/not.?a.?brand|chromium/i.test(b.brand))||d.brands[0];if(b)return b.brand+' '+b.version}
@@ -1160,7 +1226,7 @@ C('reset','hidden','Clear the screen.',()=>{setTimeout(clearScreen,0)},{hidden:t
 C('hello hi hey','hidden','Say hello.',(a,x)=>x.print('Hello. Type help to see what this terminal can do.'),{hidden:true});
 
 /* ---------- safety: these names print the read-only message ---------- */
-'rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm npx yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred'.split(' ').forEach(n=>C(n,'hidden','Read only.',(a,x)=>x.err(RO),{hidden:true}));
+'rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred'.split(' ').forEach(n=>C(n,'hidden','Read only.',(a,x)=>x.err(RO),{hidden:true}));
 
 /* ---------- start ---------- */
 for(const k of Object.keys(CM))if(!CM[k].hidden||/^(sudo|vim|exit|make|git)$/.test(k))FS.bin[k]='#!/bin/cli\n# built-in command: '+CM[k].name+'\n# '+CM[k].desc+'\n';

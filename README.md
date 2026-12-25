@@ -201,6 +201,11 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `countdown <date>` - Count down to a date.
 - `world` - Live clocks in several cities.
 
+### npm commands
+
+- `npx <package> <args>` - Run a built-in npm command.
+- `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
+
 ### system views
 
 - `ps` - What runs in this tab.
@@ -245,8 +250,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 These print "Read-only terminal. Files and systems stay as they are.":
 
-`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm npx yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
-
+`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
 ## Run it locally
 
 No install is needed for the page itself.
@@ -310,11 +314,15 @@ C('shout', 'text filters', 'Print text in capitals.', (a, x) => {
 - `await x.read('prompt > ')` reads one line from the user.
 - Return a number to set the exit status.
 
+### Built-in npm commands
+
+The terminal has no Node, so `npx <package>` runs a built-in command that stands in for the package. `npx brandfacts <brand or domain>` (second name `bfp`) is the first one. To add another, write its command with `C(...)` and add one line to the `PKGS` map: `{ packagename: 'commandname' }`. `npx name`, `npx -y name`, `npx name@version` and plain `name` then all run it. Any other package prints the list of built-in npm commands.
+
 Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rules and the wording rules.
 
 ## Data sources
 
-Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages and BigDataCloud.
+Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud and the Brand Facts registry (thebrandfacts.ai).
 
 ## License
 
