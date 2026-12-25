@@ -272,6 +272,23 @@ inp.addEventListener('input',e=>{
   if(e.inputType==='insertLineBreak'){enter();return}
   redraw()});
 for(const ev of ['keyup','click','focus','blur','select'])inp.addEventListener(ev,redraw);
+/* The input is one invisible line laid over the drawn text, which wraps and starts after the prompt.
+   So a tap is mapped here to the drawn character under the finger, and the cursor goes there.
+   A long press is left to the browser, for its paste menu. */
+function idxAt(cx,cy){const v=inp.value;if(!v)return 0;const p=clamp(D.activeElement===inp?(inp.selectionStart??v.length):v.length,0,v.length),r=D.createRange(),rows=[];
+  for(let i=0;i<v.length;i++){let n,o;if(i<p){n=ty.firstChild;o=i}else if(i===p){n=cur.firstChild;o=0}else{n=ty2.firstChild;o=i-p-1}if(!n)continue;
+    try{r.setStart(n,o);r.setEnd(n,o+1)}catch(e){continue}const b=r.getClientRects()[0];if(!b||!b.width)continue;
+    let row=rows[rows.length-1];if(!row||Math.abs(row.top-b.top)>b.height/2){row={top:b.top,bottom:b.bottom,c:[]};rows.push(row)}row.c.push([i,b.left,b.right])}
+  if(!rows.length)return v.length;let row=rows.find(w=>cy>=w.top&&cy<w.bottom);if(!row)row=cy<rows[0].top?rows[0]:rows[rows.length-1];
+  for(const [i,l,rt] of row.c)if(cx<rt)return cx<l&&i===row.c[0][0]?i:i;
+  const last=row.c[row.c.length-1][0];return row===rows[rows.length-1]?v.length:last}
+function tapAt(cx,cy){const i=idxAt(cx,cy);if(D.activeElement!==inp)inp.focus({preventScroll:true});try{inp.setSelectionRange(i,i)}catch(e){}redraw()}
+{let tx=0,ty0=0,tt=0;
+  inp.addEventListener('touchstart',e=>{const t=e.changedTouches[0];tx=t.clientX;ty0=t.clientY;tt=Date.now()},{passive:true});
+  inp.addEventListener('touchend',e=>{const t=e.changedTouches[0];if(e.touches.length||Date.now()-tt>350||Math.abs(t.clientX-tx)>10||Math.abs(t.clientY-ty0)>10)return;
+    if(e.cancelable)e.preventDefault();tapAt(t.clientX,t.clientY)});
+  inp.addEventListener('mousedown',e=>{if(e.button!==0||e.detail>1)return;e.preventDefault();tapAt(e.clientX,e.clientY)})}
+
 D.addEventListener('selectionchange',()=>{if(D.activeElement===inp)redraw()});
 inp.addEventListener('keydown',e=>{const k=e.key,L=S.live;
   if(e.ctrlKey&&!e.metaKey&&!e.altKey){const l=k.toLowerCase();
@@ -1296,7 +1313,7 @@ const PIPRE=/^[A-Za-z0-9][A-Za-z0-9._-]*(\[[\w,-]+\])?((==|>=|<=|~=)[\w.*]+)?$/;
 async function pipCmd(a,x){const sub=(a[0]||'').toLowerCase(),names=a.slice(1).filter(t=>!t.startsWith('-'));
   if(sub==='install'){if(!names.length)return x.err('usage: pip install <name>');const bad=names.find(n=>!PIPRE.test(n));if(bad)return x.err('pip: "'+cut(bad,40)+'" is not a package name.');
     x.req('GET https://pypi.org/simple/'+names[0]+'/');const st=await pyRun(x,{op:'pip',names:names.slice(0,5)},90000);
-    if(st)x.mute('Pure Python packages install here. Packages with compiled parts need a build made for the browser.');else x.mute('Installed into the Python box in this tab. Nothing is installed on your device.');x.src('PyPI, run by Pyodide in a sandboxed frame');return st}
+    if(st)x.mute('Pure Python packages, numpy and pandas install here. Other packages with compiled parts need a build made for the browser.');else x.mute('Installed into the Python box in this tab. Nothing is installed on your device.');x.src('PyPI, run by Pyodide in a sandboxed frame');return st}
   if(sub==='list'||sub==='freeze')return pyRun(x,{op:'run',mode:'exec',code:'import micropip\nprint(micropip.list())'},60000).catch(e=>{throw e});
   x.print('pip here: pip install <name>. Pure Python packages from PyPI load into the Python box in this tab.');return sub?1:0}
 C('python python3 py',GV,'Real Python, in a sandboxed box in this tab.',async(a,x)=>{
@@ -1431,6 +1448,7 @@ C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecl
   o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. This terminal is read only."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## read-only names','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Read only.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
 const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
 function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
+  if(PATHN==='/linux'){x.print('thecli.ai Linux. A real Linux in your browser tab. Every line you type runs inside its sandbox.');return}
   if(PATHN==='/v2'){x.print('thecli.ai v2. Full Node in your browser tab: npm install, npx and node, inside a sandboxed box.');x.print('');for(const [n,d,r,f] of [['npx cowsay hello','run a package command','npx cowsay hello'],['npm install','add a package from npm','','npm install '],['node -e','run JavaScript in Node','','node -e "console.log(process.version)"'],['box','any shell command in the box','','box '],['help','every command','help']])x.row(n,d,r,f||'');return}
   x.print('thecli.ai. A free, open source terminal that runs in your browser.');x.print('');
   for(const [n,d,f] of [['help','every command'],['myip','your address and connection'],['scan','one report on any domain','scan '],['weather','now and three days','weather '],['speedtest','latency, download, upload'],...(V2?[['npx','run any npm package, with real Node','npx cowsay hello']]:[]),['linux','turn on a real Linux in this tab'],['python','a real Python prompt'],['qr','draw a scannable code','qr '],['snake','a quick game'],['about','what this site is']])x.row(n,d,n,f||'')}
@@ -1439,6 +1457,7 @@ const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
 if(PATHN==='/v2')D.title='thecli.ai v2 - a web terminal with a Node box';
 if(Q)submit(Q.slice(0,MAXIN));
+else if(PATHN==='/linux'){D.title='thecli.ai Linux - a real Linux in your browser';submit('linux',{addr:false})}
 redraw();stick();
 if(W.matchMedia('(pointer:fine)').matches)try{inp.focus({preventScroll:true})}catch(e){}
 W.addEventListener('load',()=>{size();park()});if(D.readyState==='complete')park();

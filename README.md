@@ -60,7 +60,7 @@ How it is built, and why it is safe:
 - It runs in a Worker inside a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. The page exchanges text messages with it and prints them with `textContent`.
 - A run stops after 30 seconds or on Ctrl+C. Stopping ends the Worker, so the next run starts a fresh Python.
 - The files are in `site/py/`, about 13 MB (about 5 MB over the wire), loaded only when `python` or `pip` is first used. `site/py/NOTICE.txt` lists each file, its license and where it comes from.
-- Packages are installed into the tab's memory only. Packages with compiled parts need a build made for the browser.
+- Packages are installed into the tab's memory only. `pip install numpy` and `pip install pandas` load the browser builds kept in `site/py/` (about 8 MB, fetched only then). Other packages with compiled parts need a build made for the browser.
 
 ## Machines
 
@@ -68,7 +68,7 @@ How it is built, and why it is safe:
 
 ### A real Linux: `linux`
 
-`linux` (or `machine vm`) boots an actual 32-bit Linux (kernel 6.8, BusyBox, Lua) inside the tab and sends every line you type to its shell. A link can start it: https://thecli.ai/?run=linux. `vm <command>` runs one line there from any machine, and its output works in pipes. `exit` returns to thecli. `vm reset` starts the machine fresh.
+`linux` (or `machine vm`) boots an actual 32-bit Linux (kernel 6.8, BusyBox, Lua) inside the tab and sends every line you type to its shell. https://thecli.ai/linux opens straight into it. `vm <command>` runs one line there from any machine, and its output works in pipes. `exit` returns to thecli. `vm reset` starts the machine fresh.
 
 - It runs on the [v86](https://github.com/copy/v86) emulator (BSD-2-Clause) in a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. Its Content-Security-Policy allows no outside host.
 - Internet: web requests only. A request made inside the machine (`wget -qO- http://example.com`) is handed to the terminal page, which sends it through the same rate-limited relay as `curl`: GET, HEAD and POST, public names only, up to 4 MB, upgraded to HTTPS on the way out. `wget` there takes `http://` and `https://` addresses, and `curl <address>` prints a page. ssh and other ports stay offline, and ping is answered inside the machine.

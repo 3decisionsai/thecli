@@ -18,3 +18,9 @@ The files in this folder run real Python inside the browser tab.
 
   py.html, py-frame.js
       Part of thecli.ai. License: MIT.
+
+  numpy-2.4.6, pandas-3.0.2 (builds for the browser from the Pyodide 314.0.8 distribution),
+  python_dateutil-2.9.0.post0, pytz-2026.1.post1, six-1.17.0
+      Loaded only when `pip install numpy` or `pip install pandas` is run.
+      Licenses: numpy BSD-3-Clause, pandas BSD-3-Clause, python-dateutil Apache-2.0 or BSD-3-Clause,
+      pytz MIT, six MIT. Files are unchanged, from https://cdn.jsdelivr.net/pyodide/v314.0.8/full/
