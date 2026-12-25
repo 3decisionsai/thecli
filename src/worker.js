@@ -163,7 +163,8 @@ async function relay(request, env, site) {
  * The runtime fetches its code transformer (esbuild-wasm) from esm.sh, so that one host is
  * allowed here, inside the sandboxed frame only. The terminal page allows no outside script.
  */
-const BOX_CSP = "default-src 'none'; script-src 'self' https://esm.sh 'unsafe-eval' 'wasm-unsafe-eval' blob:; connect-src https:; worker-src 'self' blob:; style-src 'unsafe-inline'; img-src data: blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+/* Safari does not match 'self' inside a sandboxed frame with an empty origin, so each policy also names the site's own address. */
+const boxCsp = o => `default-src 'none'; script-src 'self' ${o} https://esm.sh 'unsafe-eval' 'wasm-unsafe-eval' blob:; connect-src https:; worker-src 'self' ${o} blob:; style-src 'unsafe-inline'; img-src data: blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
 /*
  * The Linux machine (site/vm/) is loaded the same way: only inside a sandboxed frame.
  * It runs the v86 emulator, which compiles machine code to WebAssembly, and reads its own files.
@@ -175,7 +176,7 @@ const BOX_CSP = "default-src 'none'; script-src 'self' https://esm.sh 'unsafe-ev
  * its own files and pure Python packages from PyPI.
  */
 const pyCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval' 'unsafe-eval' data: blob:; worker-src data: blob:; connect-src 'self' ${o} https://pypi.org https://files.pythonhosted.org; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
-const VM_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+const vmCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' ${o}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
 async function framed(request, env, csp, maxAge) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });
   const r = await env.ASSETS.fetch(request);
@@ -197,8 +198,8 @@ export default {
     if (site.pathname === '/relay') {
       try { return await relay(request, env, site); } catch { return reply(500, 'the relay could not finish this request.'); }
     }
-    if (site.pathname.startsWith('/node/')) return framed(request, env, BOX_CSP, 3600);
-    if (site.pathname.startsWith('/vm/')) return framed(request, env, VM_CSP, 86400);
+    if (site.pathname.startsWith('/node/')) return framed(request, env, boxCsp(site.origin), 3600);
+    if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);
     if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
     return env.ASSETS.fetch(request);
   },
