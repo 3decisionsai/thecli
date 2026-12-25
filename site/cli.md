@@ -184,6 +184,7 @@ Every command runs in the browser tab. The terminal is read only.
 
 - `machine [cli|linux|mac|windows|vm|node]` - Switch the terminal between machine profiles.
 - `vm <command>   example: vm 'uname -a; ls /'` - Run a command in the real Linux machine.
+- `linux [command]` - Turn on a real Linux in this tab. exit turns it off.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.
 - `neofetch` - A summary of this browser and device.

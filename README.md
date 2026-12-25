@@ -66,9 +66,9 @@ How it is built, and why it is safe:
 
 `machine linux`, `machine mac` and `machine windows` switch the terminal's look-alike profile: the prompt, the home folder, the system name and familiar command names (`dir`, `cls`, `type`, `Get-ChildItem`, `pbcopy`, `sw_vers`, `ifconfig`). `machine cli` returns to the default. `machine node` describes the Node box. Every command still runs in the browser tab.
 
-### A real Linux: `machine vm`
+### A real Linux: `linux`
 
-`machine vm` boots an actual 32-bit Linux (kernel 6.8, BusyBox, Lua) inside the tab and sends every line you type to its shell. https://thecli.ai/linux opens straight into it. `vm <command>` runs one line there from any machine, and its output works in pipes. `exit` returns to thecli. `vm reset` starts the machine fresh.
+`linux` (or `machine vm`) boots an actual 32-bit Linux (kernel 6.8, BusyBox, Lua) inside the tab and sends every line you type to its shell. A link can start it: https://thecli.ai/?run=linux. `vm <command>` runs one line there from any machine, and its output works in pipes. `exit` returns to thecli. `vm reset` starts the machine fresh.
 
 - It runs on the [v86](https://github.com/copy/v86) emulator (BSD-2-Clause) in a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. Its Content-Security-Policy allows no outside host.
 - Internet: web requests only. A request made inside the machine (`wget -qO- http://example.com`) is handed to the terminal page, which sends it through the same rate-limited relay as `curl`: GET, HEAD and POST, public names only, up to 4 MB, upgraded to HTTPS on the way out. Use `http://` addresses inside the machine. Other ports, ssh and `https://` addresses stay offline, and ping is answered inside the machine.
@@ -268,6 +268,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.
 - `neofetch` - A summary of this browser and device.
+- `linux [command]` - Turn on a real Linux in this tab. exit turns it off.
 
 ### screen effects
 
