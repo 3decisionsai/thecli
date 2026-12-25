@@ -1,0 +1,66 @@
+/*
+ * thecli.ai v2: the Node box.
+ * This file runs inside a sandboxed frame with its own empty origin. It cannot read the
+ * terminal page, its history or its storage. It talks to the page with text messages only.
+ * The Node runtime is almostnode (MIT), bundled into ./almostnode.js.
+ */
+let boot = null;
+const jobs = {};
+const send = m => parent.postMessage(Object.assign({ box: 1 }, m), '*');
+const q = s => /^[\w@%+=:,./-]+$/.test(s) ? s : "'" + String(s).replace(/'/g, "'\\''") + "'";
+const container = () => boot || (boot = import('./almostnode.js').then(m => m.createContainer()));
+
+async function npx(c, args, opt) {
+  let i = 0;
+  while (args[i] === '-y' || args[i] === '--yes' || args[i] === '-q') i++;
+  const spec = args[i];
+  if (!spec) return { stdout: '', stderr: 'usage: npx <package> [args]\n', exitCode: 1 };
+  const name = spec.replace(/(.)@[^/]*$/, '$1');
+  const rest = args.slice(i + 1);
+  const pj = '/node_modules/' + name + '/package.json';
+  if (!c.vfs.existsSync(pj)) {
+    const r = await c.run('npm install ' + q(spec), opt);
+    if (r.exitCode) return r;
+  }
+  let bin = name.split('/').pop();
+  try {
+    const p = JSON.parse(c.vfs.readFileSync(pj, 'utf8'));
+    if (!p.bin) return { stdout: '', stderr: name + ' is a library with no command of its own. Use it from node: node -e "console.log(Object.keys(require(\'' + name + '\')))"\n', exitCode: 1 };
+    if (typeof p.bin === 'object') { const k = Object.keys(p.bin); bin = k.includes(bin) ? bin : k[0]; }
+  } catch (e) { /* keep the package name as the command */ }
+  return c.run([bin, ...rest].map(q).join(' '), opt);
+}
+
+async function node(c, args, opt) {
+  const f = args[0];
+  if (f === '-e' || f === '--eval' || f === '-p' || f === '--print') {
+    const code = args.slice(1).join(' ');
+    c.vfs.writeFileSync('/.eval.js', f[1] === 'p' || f === '--print' ? 'console.log(eval(' + JSON.stringify(code) + '))' : code);
+    return c.run('node /.eval.js', opt);
+  }
+  if (f === '-v' || f === '--version') return c.run("node -e 0", opt).then(() => ({ stdout: 'v20.0.0 (almostnode, in your browser tab)\n', stderr: '', exitCode: 0 }), () => ({ stdout: 'v20.0.0 (almostnode, in your browser tab)\n', stderr: '', exitCode: 0 }));
+  return c.run(['node', ...args].map(q).join(' '), opt);
+}
+
+addEventListener('message', async e => {
+  if (e.source !== parent || !e.data || e.data.box !== 1) return;
+  const { id, op } = e.data;
+  if (op === 'abort') { if (jobs[id]) jobs[id].abort(); return; }
+  if (op !== 'run' && op !== 'sh') return;
+  const ac = new AbortController();
+  jobs[id] = ac;
+  const opt = { signal: ac.signal, onStdout: d => send({ id, out: String(d) }), onStderr: d => send({ id, out: String(d) }) };
+  try {
+    const c = await container();
+    const argv = Array.isArray(e.data.argv) ? e.data.argv.map(String) : [];
+    let r;
+    if (op === 'sh') r = await c.run(String(e.data.cmd || ''), opt);
+    else if (argv[0] === 'npx') r = await npx(c, argv.slice(1), opt);
+    else if (argv[0] === 'node') r = await node(c, argv.slice(1), opt);
+    else r = await c.run(argv.map(q).join(' '), opt);
+    send({ id, done: 1, code: r && typeof r.exitCode === 'number' ? r.exitCode : 0, stdout: String(r && r.stdout || ''), stderr: String(r && r.stderr || '') });
+  } catch (err) {
+    send({ id, done: 1, code: 1, stdout: '', stderr: String(err && err.message || err) + '\n' });
+  } finally { delete jobs[id]; }
+});
+send({ ready: 1 });

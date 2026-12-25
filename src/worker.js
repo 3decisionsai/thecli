@@ -153,12 +153,36 @@ async function relay(request, env, site) {
   });
 }
 
+/*
+ * The v2 Node box (site/node/). Its files are loaded only inside a sandboxed frame with an
+ * empty origin, so they need their own headers: scripts may be read from that empty origin,
+ * the runtime may evaluate package code, and only this site may frame the box.
+ * The runtime fetches its code transformer (esbuild-wasm) from esm.sh, so that one host is
+ * allowed here, inside the sandboxed frame only. The terminal page allows no outside script.
+ */
+const BOX_CSP = "default-src 'none'; script-src 'self' https://esm.sh 'unsafe-eval' 'wasm-unsafe-eval' blob:; connect-src https:; worker-src 'self' blob:; style-src 'unsafe-inline'; img-src data: blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+async function nodeBox(request, env) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'the Node box files are read with GET.', { allow: 'GET, HEAD' });
+  const r = await env.ASSETS.fetch(request);
+  const h = new Headers(r.headers);
+  h.set('content-security-policy', BOX_CSP);
+  h.delete('x-frame-options');
+  h.delete('cross-origin-opener-policy');
+  h.set('access-control-allow-origin', '*');
+  h.set('cross-origin-resource-policy', 'cross-origin');
+  h.set('x-content-type-options', 'nosniff');
+  h.set('referrer-policy', 'no-referrer');
+  if (r.ok) h.set('cache-control', 'public, max-age=3600');
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+
 export default {
   async fetch(request, env) {
     const site = new URL(request.url);
     if (site.pathname === '/relay') {
       try { return await relay(request, env, site); } catch { return reply(500, 'the relay could not finish this request.'); }
     }
+    if (site.pathname.startsWith('/node/')) return nodeBox(request, env);
     return env.ASSETS.fetch(request);
   },
 };

@@ -31,6 +31,16 @@ A change is ready to merge when it follows the three sets of rules below.
 4. It is rate limited for each connection and for the whole site. The counter lives in memory for one minute and is never written to storage.
 5. It reads at most 1 MB from a target and waits at most 12 seconds.
 
+## The Node box (v2)
+
+`site/node/` is the v2 Node box. Keep these properties:
+
+1. The box frame keeps `sandbox="allow-scripts"` and nothing more. It must never get `allow-same-origin`.
+2. The page treats every message from the box as text and prints it with `textContent`.
+3. The box loads only when a v2 command runs.
+4. Outside script hosts are allowed only in the box's own Content-Security-Policy, never in the terminal page's.
+5. When you rebuild `almostnode.js`, update `NOTICE.txt` with the versions and licenses.
+
 ## Wording rules
 
 1. Say what a thing is. Do not say what it is not. Example for ping: "Web requests to https://example.com/ timed from your browser."

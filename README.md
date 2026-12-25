@@ -9,7 +9,7 @@ It is one page that looks and works like a real terminal. It accepts standard te
 - **In your browser.** Every command runs in the browser tab. History lives in the tab only.
 - **Open source.** MIT license.
 
-A blank terminal is at https://thecli.ai/x. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.
+A blank terminal is at https://thecli.ai/x. Version 2, with a full Node box for `npm install`, `npx` and `node`, is at https://thecli.ai/v2. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.
 
 ## How it is built
 
@@ -18,6 +18,7 @@ A blank terminal is at https://thecli.ai/x. A link of the form `https://thecli.a
 - `site/_headers` sets the Content-Security-Policy and the other security headers.
 - `site/sw.js` and `site/manifest.webmanifest` give the offline copy. The page registers the offline cache when the user runs `install`.
 - `src/worker.js` is one small Worker, the relay.
+- `site/node/` holds the v2 Node box: `box.html`, `engine.js` and the bundled runtime.
 
 ### Why there is a Worker
 
@@ -29,7 +30,33 @@ A browser tab can read another site only when that site allows it. `curl` and `h
 - A request that carries a key is sent straight from the browser first. The relay is used when the target refuses browser requests. `curl --direct` keeps a request in the browser. `curl --relay` sends it through the relay.
 - Keys never go into the address bar, the share link, the history listing or the saved session. They are masked on screen.
 
+The same Worker also sets the headers for the v2 Node box files under `/node/` (see below). It adds no logic there.
+
 Every other command runs with no server.
+
+## Version 2: the Node box
+
+https://thecli.ai/v2 is the same terminal with one addition: a real Node runtime in the tab.
+
+- `npm install <name>` installs from the npm registry into an in-memory file system.
+- `npx <package> <args>` installs the package when needed and runs its command.
+- `node -e "<code>"`, `node -p "<expression>"` and `node <file>` run Node code.
+- `box '<shell command>'` runs any shell command inside the box. `box reset` empties it.
+
+How it is built, and why it is safe:
+
+- The runtime is [almostnode](https://github.com/macaly/almostnode) (MIT), bundled into `site/node/almostnode.js`. `site/node/NOTICE.txt` lists the bundled packages, their licenses and the build command.
+- The box runs in a frame with `sandbox="allow-scripts"`, so it has its own empty origin. Package code cannot read the terminal page, its history, typed API keys or any storage, and it cannot use the relay. The page and the box exchange text messages only, and the page prints them as text.
+- Nothing is installed on the visitor's device. The box's files live in the tab's memory and are gone when it closes.
+- The box loads only when a v2 command runs. The page still makes no outside request before the first command.
+- The box's own Content-Security-Policy (set in `src/worker.js`) allows code evaluation and the esm.sh host, because the runtime fetches its code transformer (esbuild-wasm) from there. The terminal page's policy allows no outside script.
+- Limits: one command runs for at most 120 seconds, and printed output is capped at 60,000 characters. Packages that need native binaries or raw network sockets do not run.
+
+## Machines
+
+`machine linux`, `machine mac` and `machine windows` switch the terminal's look-alike profile: the prompt, the home folder, the system name and familiar command names (`dir`, `cls`, `type`, `Get-ChildItem`, `pbcopy`, `sw_vers`, `ifconfig`). `machine cli` returns to the default. `machine node` opens v2. Every command still runs in the browser tab.
+
+To add a machine, add one entry to the `MACH` map in `site/index.html`: a label, a `uname` line and an `alias` map from that system's command names to built-in commands.
 
 ## Commands
 
@@ -44,6 +71,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `source` - Repository link and license.
 - `theme [dark|light]` - Switch between dark and light.
 - `clear` - Clear the screen.
+- `v2` - Open thecli v2: a full Node box for npm, npx and node.
 
 ### shell
 
@@ -207,8 +235,13 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
 - `npm install <name>` - Load a pure JavaScript package into this tab for the js prompt.
 
+### node box (v2)
+
+- `box <command>   example: box 'ls /node_modules | head'` - Run a shell command inside the Node box.
+
 ### system views
 
+- `machine [cli|linux|mac|windows|node]` - Switch the terminal between machine profiles.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.
 - `neofetch` - A summary of this browser and device.
@@ -340,7 +373,7 @@ Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rul
 
 ## Data sources
 
-Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai) and esm.sh (npm packages).
+Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages) and, in v2, the npm registry.
 
 ## License
 

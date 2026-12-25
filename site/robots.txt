@@ -1,4 +1,6 @@
 # thecli.ai is a free, open source terminal that runs in the browser.
-# Every reader and crawler is welcome.
+# Every reader and crawler is welcome, including AI assistants and search engines.
 User-agent: *
 Allow: /
+
+Sitemap: https://thecli.ai/sitemap.xml

@@ -1,0 +1,30 @@
+thecli.ai v2 Node box: third-party software
+
+almostnode.js in this folder is a single-file bundle of the open source Node.js runtime
+"almostnode" and the libraries it depends on. It is built with:
+
+  npm install almostnode@0.2.14 esbuild
+  esbuild entry.js --bundle --format=esm --platform=browser --target=es2022 --minify \
+    --alias:node:zlib=./zlib-shim.js --external:convex --external:"convex/*" --external:"next/*"
+
+where entry.js is:  export { createContainer } from 'almostnode';
+and zlib-shim.js maps gunzipSync, gzipSync and constants to pako.
+
+Packages in the bundle and their licenses:
+
+  almostnode 0.2.14  MIT
+  pako 2.2.0  (MIT AND Zlib)
+  comlink 4.4.2  Apache-2.0
+  just-bash 2.14.5  Apache-2.0
+  resolve.exports 2.0.4  MIT
+  acorn 8.19.2  MIT
+  acorn-jsx 5.3.2  MIT
+  css-tree 3.2.1  MIT
+  brotli 1.3.3  MIT
+  brotli-wasm 3.0.1  Apache-2.0
+  zod 4.6.7  MIT
+  mdn-data 2.27.1  CC0-1.0
+  source-map-js 1.3.0  BSD-3-Clause
+
+almostnode: https://github.com/macaly/almostnode (MIT License, Copyright (c) the almostnode authors).
+Each package's full license text is in its npm package.
