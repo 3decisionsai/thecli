@@ -1,0 +1,321 @@
+# thecli.ai
+
+A free, open source web terminal. Live at https://thecli.ai
+
+It is one page that looks and works like a real terminal. It accepts standard terminal commands, pipes and operators, plus network tools, device and sensor views, live data, developer tools and games. It works on a phone and on a desktop.
+
+- **Read only.** No command can change, install or delete anything on any system.
+- **Free.** No login, no payment, no ads, no cookies and no tracking.
+- **In your browser.** Every command runs in the browser tab. History lives in the tab only.
+- **Open source.** MIT license.
+
+A blank terminal is at https://thecli.ai/x. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.
+
+## How it is built
+
+- `site/index.html` is the whole site: one static HTML file with inline CSS and inline JavaScript. No framework, no build step, no outside scripts, fonts or images.
+- The page loads nothing from other sites until the user runs a command that needs it.
+- `site/_headers` sets the Content-Security-Policy and the other security headers.
+- `site/sw.js` and `site/manifest.webmanifest` give the offline copy. The page registers the offline cache when the user runs `install`.
+- `src/worker.js` is one small Worker, the relay.
+
+### Why there is a Worker
+
+A browser tab can read another site only when that site allows it. `curl` and `http` are meant to reach any https address, including APIs that take a key in a header. The relay passes one request on and returns the answer.
+
+- It stores nothing and logs nothing. A key passes through memory over TLS and is gone when the request ends.
+- It counts requests for one minute, in memory only, to hold each connection to 30 a minute and the whole site to 900 a minute. The count is dropped every minute and is never written anywhere.
+- It accepts requests only from the terminal page, sends GET, HEAD and POST, reaches public https addresses on port 443, and is rate limited for each connection.
+- A request that carries a key is sent straight from the browser first. The relay is used when the target refuses browser requests. `curl --direct` keeps a request in the browser. `curl --relay` sends it through the relay.
+- Keys never go into the address bar, the share link, the history listing or the saved session. They are masked on screen.
+
+Every other command runs with no server.
+
+## Commands
+
+The same list is served at https://thecli.ai/cli.md and printed by `help`.
+
+
+### start
+
+- `help [command]` - List every command.
+- `man <command>` - Explain one command.
+- `about` - What this site is.
+- `source` - Repository link and license.
+- `theme [dark|light]` - Switch between dark and light.
+- `clear` - Clear the screen.
+
+### shell
+
+- `echo <text>` - Print text.
+- `printf <format> [values]` - Print formatted text.
+- `date [-u] [+format]` - Show the date and time.
+- `cal [month] [year]` - Show a month calendar.
+- `uptime` - Time since this tab opened.
+- `whoami` - Your user name here.
+- `id` - User and group ids.
+- `hostname` - This terminal's name.
+- `uname [-a]` - System name.
+- `pwd` - Current folder.
+- `env` - List variables.
+- `export NAME=value` - Set a variable for this tab.
+- `unset <NAME>` - Remove a variable.
+- `alias [name=command]` - Name a shortcut for this tab.
+- `unalias <name>` - Remove a shortcut.
+- `history` - Commands typed in this tab.
+- `which <command>` - Where a command lives.
+- `type <name>` - What a name means.
+- `true` - Succeed.
+- `false` - Fail.
+- `sleep <seconds>` - Wait some seconds.
+- `seq [first] [step] <last>` - Print a run of numbers.
+- `yes [text]` - Repeat a word, 100 lines.
+- `time <command>` - Time a command.
+
+### files
+
+- `ls [-la] [path]` - List a folder.
+- `cd [folder]` - Change folder.
+- `cat <file>` - Print a file.
+- `less <file>` - Read a file from the top.
+- `find [path] -name <pattern>` - Search for files by name.
+- `tree [folder]` - Draw a folder as a tree.
+- `stat <file>` - Details for one file.
+- `file <name>` - Guess a file type.
+- `du [-sh] [folder]` - Size of a folder.
+- `df` - Storage summary.
+
+### text filters
+
+- `grep [-i -v -n -c -o] <pattern> [file]  (or after a pipe)` - Keep lines that match.
+- `head [-n N] [file]` - First lines.
+- `tail [-n N] [file]` - Last lines.
+- `wc [-l -w -c] [file]` - Count lines, words, characters.
+- `sort [-r -n -u -k N] [file]` - Sort lines.
+- `uniq [-c -d -u] [file]` - Drop repeated neighbor lines.
+- `cut -d <sep> -f <list>  or  cut -c <list>` - Pick columns or characters.
+- `text | tr <from> <to>   or   tr -d <chars>` - Swap or delete characters.
+- `sed 's/old/new/g' [file]` - Substitute text: s/old/new/.
+- `awk [-F sep] '{print $1, $2}' [file]` - Print chosen fields.
+- `text | rev` - Reverse each line.
+- `text | tac` - Print lines last to first.
+- `text | nl` - Number the lines.
+- `fold [-w N] [file]` - Wrap lines at a width.
+- `column -t [-s sep] [file]` - Line up columns.
+- `text | tee` - Pass text through to the screen.
+
+### data tools
+
+- `json | jq '.path[0].name'` - Read JSON: paths, keys, length, map.
+- `base64 [-d] <text>` - Encode or decode base64.
+- `md5sum <text or file>` - MD5 hash of text.
+- `sha1sum <text or file>` - SHA1 hash of text.
+- `sha256sum <text or file>` - SHA256 hash of text.
+- `xxd <text or file>` - Show bytes in hex.
+- `calc <expression>` - Calculate. Example: calc 2^32 / 7
+- `expr 6 * 7` - Evaluate a simple expression.
+- `factor <number>` - Prime factors of a number.
+- `urlencode <text>` - Encode text for a URL.
+- `urldecode <text>` - Decode URL text.
+- `uuidgen` - A random UUID.
+- `convert <amount> <from> <to>` - Convert units. Example: convert 5 mi km
+
+### network
+
+- `dig <name> [type] [+short]` - DNS records for a name.
+- `nslookup <name> [type]` - Look up a name.
+- `host <name>` - Addresses and mail servers for a name.
+- `whois <domain or address>` - Registration data for a domain or address.
+- `ip <address>` - Owner, range and country of an address.
+- `curl [-I] [-H "name: value"] [-d data] <https address>` - Request an https address. Headers and API keys work.
+- `ping [-c count] <host>` - Time web requests to a host.
+- `traceroute` - What traceroute does.
+- `ssh` - What ssh does.
+
+### your connection
+
+- `http <https address>` - Timing breakdown for one request.
+- `myip` - Your address, country and connection details.
+- `speedtest` - Latency, jitter, download and upload speed.
+- `net` - Connection type and online state, live.
+
+### any domain
+
+- `scan <domain>` - One report: DNS, registration, name servers, mail.
+- `mail <domain>` - Read SPF and DMARC in plain words.
+- `propagation <domain> [type]` - Ask three DNS services and compare.
+- `watch <seconds> <command>` - Run a command again on a timer and mark changes.
+
+### device and sensors
+
+- `camera [snap] [back]` - Live video as text. "camera snap" freezes one frame.
+- `ascii [--width N]` - Pick a photo and print it as text.
+- `mic` - A live sound level meter.
+- `tuner` - Show the nearest musical note.
+- `tilt` - A live view of device angle.
+- `level` - A bubble level.
+- `whereami` - Your coordinates and nearest city.
+- `battery` - Battery level and charging state.
+- `screen` - Screen size and pixel density.
+- `mem` - Memory the browser reports.
+- `cpu` - Processor cores and a quick speed score.
+- `say <text>` - Speak text aloud.
+- `morse <text>` - Play text as Morse code and print it.
+- `beep` - One short tone.
+- `play <notes>` - Play notes. Example: play c e g c5
+
+### live data
+
+- `weather <city>` - Weather now and for three days.
+- `fx <amount> <from> <to>` - Convert currency with the rate date.
+- `iss` - Where the space station is now.
+- `quakes` - Earthquakes above 4.5 in the last day.
+- `moon` - Moon phase now, computed here.
+- `sun <city>` - Sunrise and sunset for a city.
+- `wiki <term>` - A three-sentence summary and the link.
+- `define <word>` - Meanings and an example.
+- `news` - Top developer news stories.
+- `repo <owner/name>` - Stars, issues and last commit of a repository.
+- `pkg <name>` - Latest version, downloads and license of a package.
+- `tldr <command>` - Short examples for a real terminal command.
+
+### developer tools
+
+- `js [expression]` - A JavaScript prompt in an isolated worker.
+- `jwt <token>` - Decode a token and explain its expiry.
+- `cron "<minute hour day month weekday>"` - Explain a cron expression and list the next runs.
+- `epoch [timestamp or date]` - Convert between a timestamp and a date.
+- `regex "<pattern>" "<text>"` - Show each match and group.
+- `diff [file1 file2]` - Compare two texts line by line.
+- `text | json [--from json|yaml|csv]` - Format and check JSON. Converts YAML and CSV.
+- `text | yaml yml [--from json|yaml|csv]` - Convert JSON or CSV to YAML, or check YAML.
+- `text | csv [--from json|yaml|csv]` - Convert JSON or YAML rows to CSV, or check CSV.
+- `password [--length N] [--words N]` - A random password or passphrase.
+- `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
+- `command | copy` - Put piped output on the clipboard.
+
+### time
+
+- `timer <5m | 90s | 1:30> [label]` - A countdown with a tone at the end.
+- `stopwatch` - A running stopwatch with laps.
+- `countdown <date>` - Count down to a date.
+- `world` - Live clocks in several cities.
+
+### system views
+
+- `ps` - What runs in this tab.
+- `top` - Live tab statistics.
+- `neofetch` - A summary of this browser and device.
+
+### screen effects
+
+- `matrix` - Falling characters.
+- `sl` - A train crosses the screen.
+- `life` - The game of life.
+- `figlet <text>` - Large letters.
+- `cowsay <text>` - A cow says your text.
+- `fortune` - A short saying.
+- `hack` - A harmless fake scan, labeled as a demo.
+
+### games
+
+- `2048` - Slide and merge tiles to reach 2048.
+- `snake` - Eat, grow, avoid the walls.
+- `tetris` - Stack falling blocks into full rows.
+- `mines` - Clear the field, avoid the mines.
+- `guess` - Find the five-letter word in six tries.
+- `scores` - Best scores in this tab.
+
+### sharing
+
+- `share` - Share a link that replays the last command.
+- `shot` - Make an image of the last output.
+- `save` - Download this session as a text file.
+- `install` - Add this site to your home screen.
+
+### surprises
+
+- `vim` - To leave vim: press Esc, type :q! and press Enter.
+- `exit` - Prints a goodbye line and clears the screen.
+- `sudo <anything>` - Prints "Permission denied. This terminal is read only."
+- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.
+- `help` three times in a row - Prints the hidden list.
+
+### read-only names
+
+These print "Read-only terminal. Files and systems stay as they are.":
+
+`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm npx yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
+
+## Run it locally
+
+No install is needed for the page itself.
+
+```sh
+git clone https://github.com/3decisionsai/thecli
+cd thecli/site
+python3 -m http.server 8080
+# open http://localhost:8080
+```
+
+To run the page together with the relay Worker:
+
+```sh
+npx wrangler@4 dev
+```
+
+`myip` and the relay need the Cloudflare edge, so they answer on the deployed site and under `wrangler dev`.
+
+## Deploy
+
+The site deploys from the `main` branch with the workflow in `.github/workflows/deploy.yml`. It runs `wrangler deploy --env production`, which publishes the page and the Worker to thecli.ai.
+
+To deploy your own copy:
+
+1. Create a Cloudflare API token that can edit Workers.
+2. Add two repository secrets on GitHub: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. Change the domain in `wrangler.toml` under `[env.production]`.
+4. Push to `main`.
+
+From your own computer:
+
+```sh
+export CLOUDFLARE_API_TOKEN=...   # keep it in your shell, never in a file in the repository
+export CLOUDFLARE_ACCOUNT_ID=...
+npx wrangler@4 deploy --env preview      # a preview address
+npx wrangler@4 deploy --env production   # the live site
+```
+
+No key, token or account id belongs in the repository.
+
+## Add a command
+
+Open `site/index.html` and add one `C(...)` call near commands of the same group:
+
+```js
+C('shout', 'text filters', 'Print text in capitals.', (a, x) => {
+  const t = a.length ? a.join(' ') : x.stdin;
+  if (!t) return x.err('usage: shout <text>');
+  x.print(t.toUpperCase());
+}, { u: 'shout <text>' });
+```
+
+- `C(names, group, description, handler, { u: usage })` registers the command. `names` can hold aliases separated by spaces.
+- `a` is the list of arguments. `x` is the command context.
+- `x.stdin` holds piped input, or `null`.
+- `x.print(text)` prints. `x.head(text)` prints a heading. `x.mute(text)` prints muted text. `x.err(text)` prints an error and sets `$?` to 1.
+- `x.src('Name')` prints the muted source line. Name an outside service only there.
+- `await get(url, x)` fetches JSON with a timeout and the size limit. `get(url, x, { type: 'text' })` fetches text.
+- `live(x, { onKey, onSwipe, onStop })` makes a live view with a stop button. Call `L.set(text)` to draw and `await L.done` to wait.
+- `await x.read('prompt > ')` reads one line from the user.
+- Return a number to set the exit status.
+
+Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rules and the wording rules.
+
+## Data sources
+
+Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages and BigDataCloud.
+
+## License
+
+MIT. See `LICENSE`.

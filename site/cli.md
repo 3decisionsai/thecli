@@ -1,0 +1,214 @@
+# thecli.ai commands
+
+Every command runs in the browser tab. The terminal is read only.
+
+## start
+
+- `help [command]` - List every command.
+- `man <command>` - Explain one command.
+- `about` - What this site is.
+- `source` - Repository link and license.
+- `theme [dark|light]` - Switch between dark and light.
+- `clear` - Clear the screen.
+
+## shell
+
+- `echo <text>` - Print text.
+- `printf <format> [values]` - Print formatted text.
+- `date [-u] [+format]` - Show the date and time.
+- `cal [month] [year]` - Show a month calendar.
+- `uptime` - Time since this tab opened.
+- `whoami` - Your user name here.
+- `id` - User and group ids.
+- `hostname` - This terminal's name.
+- `uname [-a]` - System name.
+- `pwd` - Current folder.
+- `env` - List variables.
+- `export NAME=value` - Set a variable for this tab.
+- `unset <NAME>` - Remove a variable.
+- `alias [name=command]` - Name a shortcut for this tab.
+- `unalias <name>` - Remove a shortcut.
+- `history` - Commands typed in this tab.
+- `which <command>` - Where a command lives.
+- `type <name>` - What a name means.
+- `true` - Succeed.
+- `false` - Fail.
+- `sleep <seconds>` - Wait some seconds.
+- `seq [first] [step] <last>` - Print a run of numbers.
+- `yes [text]` - Repeat a word, 100 lines.
+- `time <command>` - Time a command.
+
+## files
+
+- `ls [-la] [path]` - List a folder.
+- `cd [folder]` - Change folder.
+- `cat <file>` - Print a file.
+- `less <file>` - Read a file from the top.
+- `find [path] -name <pattern>` - Search for files by name.
+- `tree [folder]` - Draw a folder as a tree.
+- `stat <file>` - Details for one file.
+- `file <name>` - Guess a file type.
+- `du [-sh] [folder]` - Size of a folder.
+- `df` - Storage summary.
+
+## text filters
+
+- `grep [-i -v -n -c -o] <pattern> [file]  (or after a pipe)` - Keep lines that match.
+- `head [-n N] [file]` - First lines.
+- `tail [-n N] [file]` - Last lines.
+- `wc [-l -w -c] [file]` - Count lines, words, characters.
+- `sort [-r -n -u -k N] [file]` - Sort lines.
+- `uniq [-c -d -u] [file]` - Drop repeated neighbor lines.
+- `cut -d <sep> -f <list>  or  cut -c <list>` - Pick columns or characters.
+- `text | tr <from> <to>   or   tr -d <chars>` - Swap or delete characters.
+- `sed 's/old/new/g' [file]` - Substitute text: s/old/new/.
+- `awk [-F sep] '{print $1, $2}' [file]` - Print chosen fields.
+- `text | rev` - Reverse each line.
+- `text | tac` - Print lines last to first.
+- `text | nl` - Number the lines.
+- `fold [-w N] [file]` - Wrap lines at a width.
+- `column -t [-s sep] [file]` - Line up columns.
+- `text | tee` - Pass text through to the screen.
+
+## data tools
+
+- `json | jq '.path[0].name'` - Read JSON: paths, keys, length, map.
+- `base64 [-d] <text>` - Encode or decode base64.
+- `md5sum <text or file>` - MD5 hash of text.
+- `sha1sum <text or file>` - SHA1 hash of text.
+- `sha256sum <text or file>` - SHA256 hash of text.
+- `xxd <text or file>` - Show bytes in hex.
+- `calc <expression>` - Calculate. Example: calc 2^32 / 7
+- `expr 6 * 7` - Evaluate a simple expression.
+- `factor <number>` - Prime factors of a number.
+- `urlencode <text>` - Encode text for a URL.
+- `urldecode <text>` - Decode URL text.
+- `uuidgen` - A random UUID.
+- `convert <amount> <from> <to>` - Convert units. Example: convert 5 mi km
+
+## network
+
+- `dig <name> [type] [+short]` - DNS records for a name.
+- `nslookup <name> [type]` - Look up a name.
+- `host <name>` - Addresses and mail servers for a name.
+- `whois <domain or address>` - Registration data for a domain or address.
+- `ip <address>` - Owner, range and country of an address.
+- `curl [-I] [-H "name: value"] [-d data] <https address>` - Request an https address. Headers and API keys work.
+- `ping [-c count] <host>` - Time web requests to a host.
+- `traceroute` - What traceroute does.
+- `ssh` - What ssh does.
+
+## your connection
+
+- `http <https address>` - Timing breakdown for one request.
+- `myip` - Your address, country and connection details.
+- `speedtest` - Latency, jitter, download and upload speed.
+- `net` - Connection type and online state, live.
+
+## any domain
+
+- `scan <domain>` - One report: DNS, registration, name servers, mail.
+- `mail <domain>` - Read SPF and DMARC in plain words.
+- `propagation <domain> [type]` - Ask three DNS services and compare.
+- `watch <seconds> <command>` - Run a command again on a timer and mark changes.
+
+## device and sensors
+
+- `camera [snap] [back]` - Live video as text. "camera snap" freezes one frame.
+- `ascii [--width N]` - Pick a photo and print it as text.
+- `mic` - A live sound level meter.
+- `tuner` - Show the nearest musical note.
+- `tilt` - A live view of device angle.
+- `level` - A bubble level.
+- `whereami` - Your coordinates and nearest city.
+- `battery` - Battery level and charging state.
+- `screen` - Screen size and pixel density.
+- `mem` - Memory the browser reports.
+- `cpu` - Processor cores and a quick speed score.
+- `say <text>` - Speak text aloud.
+- `morse <text>` - Play text as Morse code and print it.
+- `beep` - One short tone.
+- `play <notes>` - Play notes. Example: play c e g c5
+
+## live data
+
+- `weather <city>` - Weather now and for three days.
+- `fx <amount> <from> <to>` - Convert currency with the rate date.
+- `iss` - Where the space station is now.
+- `quakes` - Earthquakes above 4.5 in the last day.
+- `moon` - Moon phase now, computed here.
+- `sun <city>` - Sunrise and sunset for a city.
+- `wiki <term>` - A three-sentence summary and the link.
+- `define <word>` - Meanings and an example.
+- `news` - Top developer news stories.
+- `repo <owner/name>` - Stars, issues and last commit of a repository.
+- `pkg <name>` - Latest version, downloads and license of a package.
+- `tldr <command>` - Short examples for a real terminal command.
+
+## developer tools
+
+- `js [expression]` - A JavaScript prompt in an isolated worker.
+- `jwt <token>` - Decode a token and explain its expiry.
+- `cron "<minute hour day month weekday>"` - Explain a cron expression and list the next runs.
+- `epoch [timestamp or date]` - Convert between a timestamp and a date.
+- `regex "<pattern>" "<text>"` - Show each match and group.
+- `diff [file1 file2]` - Compare two texts line by line.
+- `text | json [--from json|yaml|csv]` - Format and check JSON. Converts YAML and CSV.
+- `text | yaml yml [--from json|yaml|csv]` - Convert JSON or CSV to YAML, or check YAML.
+- `text | csv [--from json|yaml|csv]` - Convert JSON or YAML rows to CSV, or check CSV.
+- `password [--length N] [--words N]` - A random password or passphrase.
+- `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
+- `command | copy` - Put piped output on the clipboard.
+
+## time
+
+- `timer <5m | 90s | 1:30> [label]` - A countdown with a tone at the end.
+- `stopwatch` - A running stopwatch with laps.
+- `countdown <date>` - Count down to a date.
+- `world` - Live clocks in several cities.
+
+## system views
+
+- `ps` - What runs in this tab.
+- `top` - Live tab statistics.
+- `neofetch` - A summary of this browser and device.
+
+## screen effects
+
+- `matrix` - Falling characters.
+- `sl` - A train crosses the screen.
+- `life` - The game of life.
+- `figlet <text>` - Large letters.
+- `cowsay <text>` - A cow says your text.
+- `fortune` - A short saying.
+- `hack` - A harmless fake scan, labeled as a demo.
+
+## games
+
+- `2048` - Slide and merge tiles to reach 2048.
+- `snake` - Eat, grow, avoid the walls.
+- `tetris` - Stack falling blocks into full rows.
+- `mines` - Clear the field, avoid the mines.
+- `guess` - Find the five-letter word in six tries.
+- `scores` - Best scores in this tab.
+
+## sharing
+
+- `share` - Share a link that replays the last command.
+- `shot` - Make an image of the last output.
+- `save` - Download this session as a text file.
+- `install` - Add this site to your home screen.
+
+## surprises
+
+- `vim` - To leave vim: press Esc, type :q! and press Enter.
+- `exit` - Prints a goodbye line and clears the screen.
+- `sudo <anything>` - Prints "Permission denied. This terminal is read only."
+- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.
+- `help` three times in a row - Prints the hidden list.
+
+## read-only names
+
+These print "Read-only terminal. Files and systems stay as they are.":
+
+`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap npm npx yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).

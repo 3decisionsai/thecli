@@ -1,0 +1,12 @@
+# thecli.ai
+
+> A free, open source web terminal. One page, read only. Every command runs in the visitor's browser tab.
+
+It offers standard shell commands with pipes, network tools (dig, whois, curl, ping, scan, mail, propagation), device and sensor views, live data (weather, fx, iss, quakes, wiki, news), developer tools (jwt, cron, regex, json, yaml, qr, js) and games.
+
+- Command list: https://thecli.ai/cli.md
+- Run a command by link: https://thecli.ai/?run=help
+- Blank terminal: https://thecli.ai/x
+- Source (MIT): https://github.com/3decisionsai/thecli
+
+All readers, people and programs, are welcome to read and use this site.

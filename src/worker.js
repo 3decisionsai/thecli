@@ -1,0 +1,164 @@
+/*
+ * thecli.ai relay: the site's one small Worker.
+ *
+ * Why it exists: a browser tab can read another site only when that site allows it.
+ * curl and http need to reach any https address, including APIs that take a key,
+ * so the page hands those requests to this relay.
+ *
+ * What it does: takes one request description from the terminal page, sends it,
+ * and returns the answer. It keeps nothing: no storage, no logs, no cookies.
+ * Keys pass through in memory over TLS and are gone when the request ends.
+ *
+ * Protection: a one-minute request count for each connection and for the whole
+ * site, held in memory only (the Limiter below) and dropped every minute.
+ */
+import { DurableObject } from 'cloudflare:workers';
+
+/* Limiter: one in-memory counter. Nothing is written to storage. */
+export class Limiter extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.window = 0;
+    this.total = 0;
+    this.per = new Map();
+  }
+  check(key, perKey, total) {
+    const w = Math.floor(Date.now() / 60000);
+    if (w !== this.window) { this.window = w; this.total = 0; this.per.clear(); }
+    if (this.total >= total) return 'busy';
+    const n = this.per.get(key) || 0;
+    if (n >= perKey) return 'limit';
+    if (!n && this.per.size >= 20000) return 'busy';
+    this.per.set(key, n + 1);
+    this.total++;
+    return 'ok';
+  }
+}
+
+const PER_CONNECTION = 30;          // relay requests a minute for one connection
+const PER_MINUTE_TOTAL = 900;       // relay requests a minute for the whole site
+const MAX_REQUEST = 64 * 1024;      // bytes accepted from the page
+const MAX_RESPONSE = 1024 * 1024;   // bytes read from the target
+const TIMEOUT_MS = 12000;
+const METHODS = new Set(['GET', 'HEAD', 'POST']);
+const BLOCKED_HOST = /(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|corp|test|invalid|example|onion)$/i;
+const DROP_REQUEST = /^(host|connection|content-length|transfer-encoding|upgrade|keep-alive|te|trailer|expect|origin|referer|forwarded|via|x-real-ip|true-client-ip|cdn-loop)$|^(cf-|x-forwarded-|proxy-|sec-)/i;
+const DROP_RESPONSE = /^(set-cookie|set-cookie2|alt-svc|nel|report-to|cf-ray|cf-cache-status)$/i;
+const TEXTUAL = /text|json|xml|javascript|html|csv|yaml|form|svg|event-stream/i;
+
+const reply = (status, error, extra = {}) =>
+  new Response(JSON.stringify({ error }), {
+    status,
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra },
+  });
+
+function checkTarget(raw, self) {
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password) return null;
+  if (u.port && u.port !== '443') return null;
+  const h = u.hostname.toLowerCase();
+  if (!h.includes('.') || h.includes(':') || h.startsWith('[')) return null;   // names only
+  if (/^[\d.]+$/.test(h) || /^0x/i.test(h)) return null;                       // no address literals
+  if (BLOCKED_HOST.test(h)) return null;
+  if (h === self || h.endsWith('.' + self)) return null;                       // no loops
+  return u;
+}
+
+async function relay(request, env, site) {
+  if (request.method !== 'POST') return reply(405, 'the relay takes requests from the terminal page.', { allow: 'POST' });
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (request.headers.get('origin') !== site.origin || (fetchSite && fetchSite !== 'same-origin')) {
+    return reply(403, 'the relay takes requests from the terminal page.');
+  }
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  if (env.LIMITER) {
+    const verdict = await env.LIMITER.get(env.LIMITER.idFromName('relay')).check(ip, PER_CONNECTION, PER_MINUTE_TOTAL);
+    if (verdict === 'limit') return reply(429, 'too many requests from this connection. Wait one minute.', { 'retry-after': '60' });
+    if (verdict === 'busy') return reply(429, 'the relay is busy. Try again in a minute.', { 'retry-after': '60' });
+  }
+  if (Number(request.headers.get('content-length') || 0) > MAX_REQUEST) return reply(413, 'the request is larger than 64 KB.');
+  let q;
+  try {
+    const text = await request.text();
+    if (text.length > MAX_REQUEST) return reply(413, 'the request is larger than 64 KB.');
+    q = JSON.parse(text);
+  } catch { return reply(400, 'the request could not be read.'); }
+
+  const method = String(q.method || 'GET').toUpperCase();
+  if (!METHODS.has(method)) return reply(405, 'the relay sends GET, HEAD and POST.');
+  const target = checkTarget(String(q.url || ''), site.hostname);
+  if (!target) return reply(400, 'the relay reaches public https addresses on port 443.');
+
+  const headers = new Headers();
+  let count = 0;
+  for (const [k, v] of Object.entries(q.headers && typeof q.headers === 'object' ? q.headers : {})) {
+    if (++count > 30) break;
+    if (typeof v !== 'string' || v.length > 4096 || DROP_REQUEST.test(k)) continue;
+    try { headers.set(k, v); } catch { /* skip a malformed header */ }
+  }
+  if (!headers.has('user-agent')) headers.set('user-agent', 'thecli.ai/1.0 (+https://thecli.ai)');
+  if (!headers.has('accept')) headers.set('accept', '*/*');
+
+  let upstream;
+  try {
+    upstream = await fetch(target.href, {
+      method,
+      headers,
+      body: method === 'POST' && typeof q.body === 'string' ? q.body : undefined,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (e) {
+    return reply(502, e && e.name === 'TimeoutError' ? 'the address took longer than 12 seconds.' : 'the address did not answer.');
+  }
+
+  const shown = {};
+  let size = 0;
+  for (const [k, v] of upstream.headers) {
+    if (DROP_RESPONSE.test(k)) continue;
+    size += k.length + v.length;
+    if (size > 6000) break;
+    shown[k] = v.slice(0, 1000);
+  }
+  const type = upstream.headers.get('content-type') || '';
+  let body = null;
+  if (method !== 'HEAD' && upstream.body) {
+    if (type && !TEXTUAL.test(type)) {
+      try { await upstream.body.cancel(); } catch { /* already closed */ }
+      body = '[binary data, ' + (upstream.headers.get('content-length') || 'unknown') + ' bytes, ' + type + ']';
+    } else {
+      const reader = upstream.body.getReader();
+      const chunks = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.length;
+        if (total > MAX_RESPONSE) { chunks.push(value.subarray(0, value.length - (total - MAX_RESPONSE))); try { await reader.cancel(); } catch { /* closed */ } break; }
+        chunks.push(value);
+      }
+      body = new Blob(chunks);
+    }
+  }
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+      'cache-control': 'no-store',
+      'x-relay-status': String(upstream.status),
+      'x-relay-headers': encodeURIComponent(JSON.stringify(shown)),
+    },
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const site = new URL(request.url);
+    if (site.pathname === '/relay') {
+      try { return await relay(request, env, site); } catch { return reply(500, 'the relay could not finish this request.'); }
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

@@ -1,0 +1,63 @@
+# thecli.ai: one static page plus one small relay Worker.
+# The account id and API token come from the environment (CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN).
+name = "thecli"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./site"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/relay"]
+
+# The relay stores and logs nothing.
+[observability]
+enabled = false
+
+# The relay counts requests in memory for one minute (see Limiter in src/worker.js).
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limiter"]
+
+[env.production]
+name = "thecli"
+workers_dev = false   # the live site answers only on its own domain, behind the zone firewall rules
+routes = [
+  { pattern = "thecli.ai", custom_domain = true },
+  { pattern = "www.thecli.ai", custom_domain = true },
+]
+[env.production.assets]
+directory = "./site"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/relay"]
+[env.production.observability]
+enabled = false
+[[env.production.durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limiter"]
+
+[env.preview]
+name = "thecli-preview"
+[env.preview.assets]
+directory = "./site"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/relay"]
+[env.preview.observability]
+enabled = false
+[[env.preview.durable_objects.bindings]]
+name = "LIMITER"
+class_name = "Limiter"
+[[env.preview.migrations]]
+tag = "v1"
+new_sqlite_classes = ["Limiter"]

@@ -1,0 +1,52 @@
+# Contributing to thecli.ai
+
+Thank you for helping. The site is one HTML file, `site/index.html`, with inline CSS and inline JavaScript. It has no framework and no build step. Open the file, edit it, reload.
+
+A change is ready to merge when it follows the three sets of rules below.
+
+## Safety rules
+
+1. The terminal is read only. No command changes, installs or deletes anything on any system.
+2. `rm`, `mv`, `cp`, `chmod`, `chown`, `mkdir`, `touch`, `apt`, `brew`, `npm install`, `pip install`, `kill`, `shutdown` and output redirection (`>`) print the short read-only message.
+3. An unknown command prints `cli: command not found: <name>` and sets `$?` to 127.
+4. Input is limited to 500 characters. Fetched text is limited to 60,000 characters.
+5. Escape all output before you print it. Use `x.print`, `x.node` with `textContent`, or `el(tag, cls, text)`. Never insert fetched HTML into the page. Never use `innerHTML` with outside data.
+6. Every network request has a timeout, and a one-line message when a source does not answer. Use the `get()` helper; it does both.
+7. Ask for a device permission only when the user runs the command that needs it.
+8. Load nothing until the user runs the command that needs it. The page makes no outside request before the first command.
+9. Use only data sources that answer browser requests with no key. Replace any source that fails that test.
+10. Never put a key, token or password in the address bar, the share link, the history listing or the saved session. Pass text through `mask()` before you draw or keep it.
+11. No login, no payment, no ads, no cookies, no tracking, no analytics. Store nothing on a server. History lives in the tab only.
+12. Put no key, token or account id in the repository.
+13. curl sends GET, HEAD and POST. Other methods print the read-only message.
+
+## The relay
+
+`src/worker.js` is the site's one Worker. `curl` and `http` use it to reach addresses that a browser tab cannot read. Keep these properties:
+
+1. It stores nothing and logs nothing. Observability stays off in `wrangler.toml`.
+2. It accepts requests only from the terminal page (same origin).
+3. It reaches public https addresses on port 443 by name. Address literals and private names are refused.
+4. It is rate limited for each connection and for the whole site. The counter lives in memory for one minute and is never written to storage.
+5. It reads at most 1 MB from a target and waits at most 12 seconds.
+
+## Wording rules
+
+1. Say what a thing is. Do not say what it is not. Example for ping: "Web requests to https://example.com/ timed from your browser."
+2. Keep every message short and plain.
+3. Name an outside service only in the muted source line under its result (`x.src('Name')`).
+
+## Look
+
+1. Use only the grays defined as CSS variables at the top of the file. No accent color, no green, no red, no gradients.
+2. Draw every effect with text characters.
+3. Check your change at 390 px and at 1440 px wide, in both themes. No element scrolls sideways.
+4. Tap targets are at least 40 px high on a phone.
+
+## How to send a change
+
+1. Fork the repository and make a branch.
+2. Edit `site/index.html`. Add your command with `C(...)` (see the README).
+3. Run the page locally and try your command, a pipe into it, and a pipe out of it.
+4. Regenerate `site/cli.md` by running the hidden `_md` command and pasting its output, or add your line by hand.
+5. Open a pull request that says what the command does and which data source it uses.
