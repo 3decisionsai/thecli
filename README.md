@@ -9,7 +9,7 @@ It is one page that looks and works like a real terminal. It accepts standard te
 - **In your browser.** Every command runs in the browser tab. History lives in the tab only.
 - **Open source.** MIT license.
 
-A blank terminal is at https://thecli.ai/x. Version 2, with a full Node box for `npm install`, `npx` and `node`, is at https://thecli.ai/v2. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.
+A blank terminal is at https://thecli.ai/x. The site includes a full Node box for `npm install`, `npx` and `node` (version 2). The classic terminal, without the Node box, stays at https://thecli.ai/v1. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.
 
 ## How it is built
 
@@ -36,7 +36,7 @@ Every other command runs with no server.
 
 ## Version 2: the Node box
 
-https://thecli.ai/v2 is the same terminal with one addition: a real Node runtime in the tab.
+Version 2 is the default at https://thecli.ai (and at https://thecli.ai/v2). It is the terminal with one addition: a real Node runtime in the tab.
 
 - `npm install <name>` installs from the npm registry into an in-memory file system.
 - `npx <package> <args>` installs the package when needed and runs its command.
@@ -54,7 +54,7 @@ How it is built, and why it is safe:
 
 ## Machines
 
-`machine linux`, `machine mac` and `machine windows` switch the terminal's look-alike profile: the prompt, the home folder, the system name and familiar command names (`dir`, `cls`, `type`, `Get-ChildItem`, `pbcopy`, `sw_vers`, `ifconfig`). `machine cli` returns to the default. `machine node` opens v2. Every command still runs in the browser tab.
+`machine linux`, `machine mac` and `machine windows` switch the terminal's look-alike profile: the prompt, the home folder, the system name and familiar command names (`dir`, `cls`, `type`, `Get-ChildItem`, `pbcopy`, `sw_vers`, `ifconfig`). `machine cli` returns to the default. `machine node` describes the Node box. Every command still runs in the browser tab.
 
 To add a machine, add one entry to the `MACH` map in `site/index.html`: a label, a `uname` line and an `alias` map from that system's command names to built-in commands.
 
@@ -71,7 +71,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `source` - Repository link and license.
 - `theme [dark|light]` - Switch between dark and light.
 - `clear` - Clear the screen.
-- `v2` - Open thecli v2: a full Node box for npm, npx and node.
+- `v2` - About the Node box, and the classic terminal at /v1.
 
 ### shell
 
@@ -235,7 +235,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
 - `npm install <name>` - Load a pure JavaScript package into this tab for the js prompt.
 
-### node box (v2)
+### node box
 
 - `box <command>   example: box 'ls /node_modules | head'` - Run a shell command inside the Node box.
 
@@ -354,7 +354,7 @@ The terminal has no Node, so `npx <package>` runs a built-in command that stands
 
 ### Packages in the js prompt
 
-`npm install <name>` loads a pure JavaScript package into the tab. `npm ls` lists what is loaded and `npm uninstall <name>` removes it. Then use it from `js`:
+This is how `npm install` works in the classic terminal at https://thecli.ai/v1. There, `npm install <name>` loads a pure JavaScript package into the tab, `npm ls` lists what is loaded and `npm uninstall <name>` removes it. Then use it from `js`:
 
 ```
 npm install lodash

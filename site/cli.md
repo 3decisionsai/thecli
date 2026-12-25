@@ -10,7 +10,7 @@ Every command runs in the browser tab. The terminal is read only.
 - `source` - Repository link and license.
 - `theme [dark|light]` - Switch between dark and light.
 - `clear` - Clear the screen.
-- `v2` - Open thecli v2: a full Node box for npm, npx and node.
+- `v2` - About the Node box, and the classic terminal at /v1.
 
 ## shell
 
@@ -174,7 +174,7 @@ Every command runs in the browser tab. The terminal is read only.
 - `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
 - `npm install <name>` - Load a pure JavaScript package into this tab for the js prompt.
 
-## node box (v2)
+## node box
 
 - `box <command>   example: box 'ls /node_modules | head'` - Run a shell command inside the Node box.
 

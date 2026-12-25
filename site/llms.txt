@@ -12,8 +12,8 @@
 - Device and sensors: `camera` as text, `mic`, `tuner`, `tilt`, `level`, `whereami`, `battery`, `say`, `morse`.
 - Games and effects: `snake`, `2048`, `tetris`, `mines`, `guess`, `matrix`, `life`, `figlet`, `cowsay`.
 - Machines: `machine linux`, `machine mac`, `machine windows` switch the prompt, home folder and familiar command names (dir, cls, Get-ChildItem, pbcopy, sw_vers).
-- npm: `npx brandfacts <brand or domain>` is built in. `npm install <name>` loads a pure JavaScript package into the `js` prompt.
-- v2 (https://thecli.ai/v2): a full Node box in the tab. Real `npm install`, `npx <package>` and `node` run inside a sandboxed frame.
+- Node in the browser: real `npm install <name>`, `npx <package>` and `node -e "<code>"` run in a sandboxed Node box inside the tab. Nothing is installed on the device. `npx brandfacts <brand or domain>` is built in.
+- The classic terminal without the Node box: https://thecli.ai/v1
 
 ## How to use it
 
@@ -29,7 +29,7 @@
 - "What is my IP address": https://thecli.ai/?run=myip
 - "Decode a JWT without sending it to a server": run `jwt <token>` at https://thecli.ai
 - "Explain a cron expression": https://thecli.ai/?run=cron+%22*/15+9-17+*+*+1-5%22
-- "Try npx or Node without installing anything": https://thecli.ai/v2
+- "Try npx or Node without installing anything": https://thecli.ai/?run=npx+cowsay+hello
 
 ## Facts
 

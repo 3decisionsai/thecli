@@ -8,7 +8,7 @@ A change is ready to merge when it follows the three sets of rules below.
 
 1. The terminal is read only. No command changes, installs or deletes anything on any system.
 2. `rm`, `mv`, `cp`, `chmod`, `chown`, `mkdir`, `touch`, `apt`, `brew`, `pip install`, `kill`, `shutdown` and output redirection (`>`) print the short read-only message.
-   `npm install <name>` is the one exception: it loads a pure JavaScript package into the tab's memory for the `js` prompt. It installs nothing on any device. Package code is fetched as text, runs only inside the isolated worker with network access removed, and is never added to the page as a script.
+   `npm install <name>` and `npx <package>` are the exceptions: they install into the Node box, an in-memory file system inside a sandboxed frame in the tab. They install nothing on any device. At `/v1`, the classic terminal, `npm install` instead loads a pure JavaScript package into the isolated `js` worker.
 3. An unknown command prints `cli: command not found: <name>` and sets `$?` to 127.
 4. Input is limited to 500 characters. Fetched text is limited to 60,000 characters.
 5. Escape all output before you print it. Use `x.print`, `x.node` with `textContent`, or `el(tag, cls, text)`. Never insert fetched HTML into the page. Never use `innerHTML` with outside data.
@@ -37,7 +37,7 @@ A change is ready to merge when it follows the three sets of rules below.
 
 1. The box frame keeps `sandbox="allow-scripts"` and nothing more. It must never get `allow-same-origin`.
 2. The page treats every message from the box as text and prints it with `textContent`.
-3. The box loads only when a v2 command runs.
+3. The box loads only when a Node box command runs (`npm`, `npx`, `node`, `box`).
 4. Outside script hosts are allowed only in the box's own Content-Security-Policy, never in the terminal page's.
 5. When you rebuild `almostnode.js`, update `NOTICE.txt` with the versions and licenses.
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://thecli.ai/</loc></url>
-  <url><loc>https://thecli.ai/v2</loc></url>
+  <url><loc>https://thecli.ai/v1</loc></url>
   <url><loc>https://thecli.ai/cli.md</loc></url>
   <url><loc>https://thecli.ai/llms.txt</loc></url>
 </urlset>
