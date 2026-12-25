@@ -41,6 +41,16 @@ A change is ready to merge when it follows the three sets of rules below.
 4. Outside script hosts are allowed only in the box's own Content-Security-Policy, never in the terminal page's.
 5. When you rebuild `almostnode.js`, update `NOTICE.txt` with the versions and licenses.
 
+## The Linux machine
+
+`site/vm/` is the real Linux. Keep these properties:
+
+1. Its frame keeps `sandbox="allow-scripts"` and nothing more.
+2. Its Content-Security-Policy names no outside host. The machine has no network.
+3. The page treats everything from the machine as text and prints it with `textContent`.
+4. It loads only when `machine vm`, `vm` or the `/linux` address is used.
+5. When you change a file in `site/vm/`, update `NOTICE.txt` with its version, license and source.
+
 ## Wording rules
 
 1. Say what a thing is. Do not say what it is not. Example for ping: "Web requests to https://example.com/ timed from your browser."

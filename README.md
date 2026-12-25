@@ -19,6 +19,7 @@ A blank terminal is at https://thecli.ai/x. The site includes a full Node box fo
 - `site/sw.js` and `site/manifest.webmanifest` give the offline copy. The page registers the offline cache when the user runs `install`.
 - `src/worker.js` is one small Worker, the relay.
 - `site/node/` holds the v2 Node box: `box.html`, `engine.js` and the bundled runtime.
+- `site/vm/` holds the Linux machine: the v86 emulator, a BIOS and a small Linux image.
 
 ### Why there is a Worker
 
@@ -30,7 +31,7 @@ A browser tab can read another site only when that site allows it. `curl` and `h
 - A request that carries a key is sent straight from the browser first. The relay is used when the target refuses browser requests. `curl --direct` keeps a request in the browser. `curl --relay` sends it through the relay.
 - Keys never go into the address bar, the share link, the history listing or the saved session. They are masked on screen.
 
-The same Worker also sets the headers for the v2 Node box files under `/node/` (see below). It adds no logic there.
+The same Worker also sets the headers for the Node box files under `/node/` and the Linux machine files under `/vm/` (see below). It adds no logic there.
 
 Every other command runs with no server.
 
@@ -56,7 +57,16 @@ How it is built, and why it is safe:
 
 `machine linux`, `machine mac` and `machine windows` switch the terminal's look-alike profile: the prompt, the home folder, the system name and familiar command names (`dir`, `cls`, `type`, `Get-ChildItem`, `pbcopy`, `sw_vers`, `ifconfig`). `machine cli` returns to the default. `machine node` describes the Node box. Every command still runs in the browser tab.
 
-To add a machine, add one entry to the `MACH` map in `site/index.html`: a label, a `uname` line and an `alias` map from that system's command names to built-in commands.
+### A real Linux: `machine vm`
+
+`machine vm` boots an actual 32-bit Linux (kernel 6.8, BusyBox, Lua) inside the tab and sends every line you type to its shell. https://thecli.ai/linux opens straight into it. `vm <command>` runs one line there from any machine, and its output works in pipes. `exit` returns to thecli. `vm reset` starts the machine fresh.
+
+- It runs on the [v86](https://github.com/copy/v86) emulator (BSD-2-Clause) in a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. Its Content-Security-Policy allows no outside host: the machine has no network.
+- Commands there are real: files can be created and deleted, but only inside the machine's memory. Nothing touches the visitor's device, and it is gone when the tab closes.
+- It is a line mode over the machine's serial console. Programs that redraw the whole screen (vi, top) need a full terminal.
+- The files are in `site/vm/`, about 13 MB, loaded only when the machine is first used. `site/vm/NOTICE.txt` lists each file, its license and where it comes from.
+
+To add a look-alike machine, add one entry to the `MACH` map in `site/index.html`: a label, a `uname` line and an `alias` map from that system's command names to built-in commands.
 
 ## Commands
 
@@ -241,7 +251,8 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 ### system views
 
-- `machine [cli|linux|mac|windows|node]` - Switch the terminal between machine profiles.
+- `machine [cli|linux|mac|windows|vm|node]` - Switch the terminal between machine profiles.
+- `vm <command>   example: vm 'uname -a; ls /'` - Run a command in the real Linux machine.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.
 - `neofetch` - A summary of this browser and device.

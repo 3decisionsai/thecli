@@ -1,0 +1,18 @@
+thecli.ai Linux machine: third-party software
+
+The files in this folder boot a real Linux inside the browser tab.
+
+  libv86.mjs, v86.wasm   v86 0.5.509, an x86 emulator for the browser.
+                         BSD-2-Clause. https://github.com/copy/v86
+  seabios.bin            SeaBIOS, from the v86 repository (bios/). LGPL-3.0.
+                         Source: https://www.seabios.org
+  vgabios.bin            VGA BIOS, from the v86 repository (bios/). LGPL-2.1.
+  linux.bin              A Buildroot Linux image published by the v86 project
+                         (buildroot-bzimage68.bin from https://i.copy.sh/).
+                         It holds the Linux kernel 6.8.12 (GPL-2.0) and BusyBox 1.36.1
+                         (GPL-2.0), plus Lua. It is redistributed here unchanged.
+                         Sources: https://kernel.org, https://busybox.net,
+                         https://buildroot.org. The image and its build notes come from
+                         https://github.com/copy/v86 (see its Readme, "images").
+
+vm.html and vm-engine.js are part of thecli.ai (MIT).

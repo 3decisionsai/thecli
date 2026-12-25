@@ -236,7 +236,7 @@ async function exec(line,{echo=true,addr=true}={}){
   if(S.hist[S.hist.length-1]!==t)S.hist.push(t);S.hpos=-1;
   S.helps=t==='help'?S.helps+1:0;
   S.ac=new AbortController();S.busy=true;pl.dataset.busy='1';let text='';
-  try{text=await runLine(t,blk,S.ac.signal,true)}
+  try{text=S.machine==='vm'&&!VMPASS.test(t)?await vmLine(t,blk,S.ac.signal):await runLine(t,blk,S.ac.signal,true)}
   catch(e){if(!(e instanceof Int)){console.error(e);blk.append(el('div','o e','cli: '+(e&&e.message||e)));S.status=1}else S.status=130}
   S.busy=false;delete pl.dataset.busy;if(S.live)S.live.stop();
   if(!/^(share|shot|save|copy)\b/.test(t))S.last={cmd:t,text};
@@ -1205,18 +1205,59 @@ S.machine='cli';
 const winPath=p=>'C:'+p.replace(/^\/home\/guest/,'/Users/guest').replace(/\//g,'\\');
 const showPath=p=>S.machine==='windows'?winPath(p):p;
 function basePS(){const m=S.machine,p=S.env.PWD,h=S.env.HOME,short=p===h?'~':p.startsWith(h+'/')?'~'+p.slice(h.length):p;
-  return m==='linux'?'guest@thecli:'+short+'$ ':m==='mac'?'guest@thecli '+(p===h?'~':p.split('/').pop()||'/')+' % ':m==='windows'?'PS '+winPath(p)+'> ':'cli $ '}
+  return m==='vm'?'linux # ':m==='linux'?'guest@thecli:'+short+'$ ':m==='mac'?'guest@thecli '+(p===h?'~':p.split('/').pop()||'/')+' % ':m==='windows'?'PS '+winPath(p)+'> ':'cli $ '}
 function machAlias(name){const a=MACH[S.machine].alias;if(S.machine==='windows'){const k=Object.keys(a).find(k=>k.toLowerCase()===name.toLowerCase());return k?a[k]:null}return Object.prototype.hasOwnProperty.call(a,name)?a[name]:null}
 function setMachine(m){const home=FS.home?FS.home.guest:FS.Users.guest,rel=S.env.PWD.replace(/^\/(home|Users)\/guest/,'~');
   if(m==='mac'){FS.Users={guest:home};delete FS.home;S.env.HOME='/Users/guest';S.env.SHELL='/bin/zsh'}else{FS.home={guest:home};delete FS.Users;S.env.HOME='/home/guest';S.env.SHELL=m==='windows'?'powershell':m==='linux'?'/bin/bash':'/bin/cli'}
   S.env.PWD=rel.startsWith('~')?S.env.HOME+rel.slice(1):rel;delete S.env.OLDPWD;S.machine=m;if(!S.reader)setPS(basePS())}
-C('machine machines','system views','Switch the terminal between machine profiles.',(a,x)=>{const m=(a[0]||'').toLowerCase().replace(/^(macos|osx|darwin|zsh)$/,'mac').replace(/^(win|powershell|pwsh|cmd|ps)$/,'windows').replace(/^(bash|ubuntu|debian)$/,'linux').replace(/^(default|thecli)$/,'cli');
+C('machine machines','system views','Switch the terminal between machine profiles.',async(a,x)=>{const m=(a[0]||'').toLowerCase().replace(/^(linux-vm|linuxvm|real|v86|vm86|alpine|busybox)$/,'vm').replace(/^(macos|osx|darwin|zsh)$/,'mac').replace(/^(win|powershell|pwsh|cmd|ps)$/,'windows').replace(/^(bash|ubuntu|debian)$/,'linux').replace(/^(default|thecli)$/,'cli');
   if(m==='node'||m==='v2')return x.run(['v2']);
-  if(!m){x.head('machines');for(const k of Object.keys(MACH))x.row('machine '+k,MACH[k].desc+(k===S.machine?'  (current)':''),'machine '+k);x.row('machine node','about the Node box: real npm, npx and node','machine node');x.print('');x.mute('A machine is a look-alike profile: prompt, home folder, system name and familiar command names. Every command runs in your browser tab.');return 0}
+  if(!m){x.head('machines');for(const k of Object.keys(MACH))x.row('machine '+k,MACH[k].desc+(k===S.machine?'  (current)':''),'machine '+k);x.row('machine node','about the Node box: real npm, npx and node','machine node');x.print('');x.mute('linux, mac and windows are look-alike profiles: prompt, home folder, system name and familiar command names. vm is a real Linux in an emulator. Everything runs in your browser tab.');return 0}
   if(!MACH[m])return x.err('machine: choose one of '+Object.keys(MACH).join(', ')+', node');
+  if(m==='vm'){const st=await vmUp(x);if(st)return st;setMachine('vm');x.print('machine: a real Linux, running in this tab');x.mute('Every line you type now runs in Linux. Try: uname -a, ls /, cat /proc/cpuinfo, lua -v');x.mute('exit returns to thecli. help explains this mode. The machine has no network.');return 0}
   setMachine(m);x.print('machine: '+MACH[m].label+(MACH[m].os?' profile':''));
   if(m==='windows')x.mute('Try: dir, cls, type readme.txt, ipconfig, Get-ChildItem, Get-Date. Standard commands work too.');else if(m==='mac')x.mute('Try: sw_vers, pbcopy, ifconfig, networkQuality, say hello. Home is /Users/guest.');else if(m==='linux')x.mute('Try: uname -a, lscpu, ifconfig, hostnamectl.');
-  if(m!=='cli')x.mute('This is a look-alike profile. Every command runs in your browser tab.')},{u:'machine [cli|linux|mac|windows|node]'});
+  if(m!=='cli')x.mute('This is a look-alike profile. Every command runs in your browser tab.')},{u:'machine [cli|linux|mac|windows|vm|node]'});
+
+/* ---------- the Linux machine: a real Linux on the v86 emulator, in a sandboxed frame ---------- */
+/* The machine has no network. The page sends it one line at a time over its serial console
+   and prints what comes back as text. Programs that redraw the whole screen need a full terminal. */
+MACH.vm={label:'Linux VM',desc:'a real Linux running in your tab (BusyBox, about 13 MB to load)',uname:'Linux',os:'real Linux in a sandboxed emulator',alias:{}};
+let VM=null;
+const VMPASS=/^\s*(machine|machines|vm|clear|cls|theme|share|shot|save|v1|v2)\b/;
+function vmReset(){const v=VM;if(!v)return;VM=null;clearTimeout(v.t);for(const k of Object.keys(v.jobs))v.jobs[k].done({code:130});v.f.remove()}
+W.addEventListener('message',e=>{const v=VM;if(!v||e.source!==v.f.contentWindow||!e.data||e.data.vm!==1)return;const d=e.data,post=m=>v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*');
+  if(d.loaded){post({op:'boot'});return}
+  if(typeof d.progress==='number'){v.note('loading the Linux machine: '+cut(String(d.file||''),20)+' '+clamp(d.progress,0,100)+'%');return}
+  if(d.stage){v.note('booting Linux ...');return}
+  if(d.fail){v.rej(new Error('the Linux machine could not start: '+cut(String(d.fail),120)));return}
+  if(d.ready){v.ok=true;clearTimeout(v.t);v.res();return}
+  const j=v.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete v.jobs[d.id];j.done(d)}});
+async function vmUp(x){if(VM&&VM.ok)return 0;let st=null;if(x.tty){st=el('div','o m','loading the Linux machine ...');x.blk.append(st);follow(x.blk)}
+  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm';const v={f,n:0,jobs:{},ok:false,note(){}};
+    v.ready=new Promise((res,rej)=>{v.res=res;v.rej=rej});v.ready.catch(()=>{});v.t=setTimeout(()=>v.rej(new Error('the Linux machine did not start within two minutes.')),120000);VM=v;D.body.append(f)}
+  const v=VM;v.note=t=>{if(st)st.textContent=t};
+  try{await Promise.race([v.ready,new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}
+  catch(e){if(st)st.remove();if(e instanceof Int)throw e;if(VM===v)vmReset();x.err('vm: '+e.message);return 1}
+  if(st)st.remove();return 0}
+async function vmRun(x,line){if(await vmUp(x))return 1;const v=VM,id=++v.n,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*')}catch(e){}};let text='',live=null;
+  const out=s=>{if(text.length>MAXTEXT)return;text+=ansi(String(s).replace(/\r\n/g,'\n').replace(/\r/g,''));if(x.tty){if(!live){live=el('div','o');x.blk.append(live)}live.textContent=text.replace(/\n$/,'');follow(x.blk)}};
+  const res=await new Promise(done=>{const tm=setTimeout(()=>{post({op:'key',text:'\x03'});setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];done({timeout:1})}},1500)},120000);
+    v.jobs[id]={out,done:d=>{clearTimeout(tm);done(d)}};
+    x.signal.addEventListener('abort',()=>{if(!v.jobs[id])return;post({op:'key',text:'\x03'});setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];clearTimeout(tm);done({code:130})}},1500)},{once:true});
+    post({op:'run',id,line:String(line).slice(0,MAXIN)})});
+  if(text)x.buf.push(text.replace(/\n+$/,''));
+  if(res.busy){x.err('vm: the machine is still busy with the last command. Press Ctrl+C, or run: vm reset');return 1}
+  if(res.timeout)x.err('vm: stopped after 120 seconds.');if(x.signal.aborted)throw new Int();return res.timeout?124:0}
+const vmq=s=>/^[\w@%+=:,./-]+$/.test(s)?s:"'"+String(s).replace(/'/g,"'\\''")+"'";
+C('vm','system views','Run a command in the real Linux machine.',async(a,x)=>{if(!a.length){x.print('vm <command> runs one line in a real Linux inside this tab. Example: vm uname -a');x.print("Quote a line with pipes: vm 'ls /bin | head'. machine vm sends every line there. vm reset starts it fresh.");return 0}
+  if(a.length===1&&a[0]==='reset'){vmReset();if(S.machine==='vm')setMachine('cli');return x.print('The Linux machine is off. It starts fresh on the next vm command.')}
+  return vmRun(x,a.length===1?a[0]:a.map(vmq).join(' '))},{u:"vm <command>   example: vm 'uname -a; ls /'"});
+/* In machine vm mode, a typed line goes to the Linux shell whole, pipes and all. */
+async function vmLine(t,blk,signal){const x=mkctx(true,null,blk,signal);x.name='vm';
+  if(/^\s*(exit|logout|quit)\s*$/.test(t)){setMachine('cli');x.print('Back in thecli. The Linux machine keeps running until you close the tab or run: vm reset');S.status=0;return x.buf.join('\n')}
+  if(/^\s*help\s*$/.test(t)){x.head('Linux machine');x.print('Every line you type runs in a real Linux (kernel 6.8, BusyBox, Lua) inside this tab.');x.print('It has its own files and 64 MB of memory. It has no network. It is gone when the tab closes.');x.print('exit returns to thecli. vm reset starts the machine fresh. machine shows the other machines.');x.print('Programs that redraw the whole screen, such as vi and top, need a full terminal and do not work in this line mode.');S.status=0;return x.buf.join('\n')}
+  S.status=await vmRun(x,t);return x.buf.join('\n')}
 
 /* ---------- system views ---------- */
 const GY='system views';
@@ -1338,6 +1379,7 @@ C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecl
   o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. This terminal is read only."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## read-only names','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Read only.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
 const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
 function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
+  if(PATHN==='/linux'){x.print('thecli.ai Linux. A real Linux in your browser tab. Every line you type runs inside its sandbox.');return}
   if(PATHN==='/v2'){x.print('thecli.ai v2. Full Node in your browser tab: npm install, npx and node, inside a sandboxed box.');x.print('');for(const [n,d,r,f] of [['npx cowsay hello','run a package command','npx cowsay hello'],['npm install','add a package from npm','','npm install '],['node -e','run JavaScript in Node','','node -e "console.log(process.version)"'],['box','any shell command in the box','','box '],['help','every command','help']])x.row(n,d,r,f||'');return}
   x.print('thecli.ai. A free, open source terminal that runs in your browser.');x.print('');
   for(const [n,d,f] of [['help','every command'],['myip','your address and connection'],['scan','one report on any domain','scan '],['weather','now and three days','weather '],['speedtest','latency, download, upload'],...(V2?[['npx','run any npm package, with real Node','npx cowsay hello']]:[]),['qr','draw a scannable code','qr '],['snake','a quick game'],['about','what this site is']])x.row(n,d,n,f||'')}
@@ -1345,6 +1387,7 @@ size();
 const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
 if(PATHN==='/v2')D.title='thecli.ai v2 - a web terminal with a Node box';
+if(PATHN==='/linux'){D.title='thecli.ai Linux - a real Linux in your browser';submit('machine vm',{addr:false})}
 if(Q)submit(Q.slice(0,MAXIN));
 redraw();stick();
 if(W.matchMedia('(pointer:fine)').matches)try{inp.focus({preventScroll:true})}catch(e){}

@@ -161,18 +161,24 @@ async function relay(request, env, site) {
  * allowed here, inside the sandboxed frame only. The terminal page allows no outside script.
  */
 const BOX_CSP = "default-src 'none'; script-src 'self' https://esm.sh 'unsafe-eval' 'wasm-unsafe-eval' blob:; connect-src https:; worker-src 'self' blob:; style-src 'unsafe-inline'; img-src data: blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
-async function nodeBox(request, env) {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'the Node box files are read with GET.', { allow: 'GET, HEAD' });
+/*
+ * The Linux machine (site/vm/) is loaded the same way: only inside a sandboxed frame.
+ * It runs the v86 emulator, which compiles machine code to WebAssembly, and reads its own files.
+ * It allows no outside host at all, so the machine has no network.
+ */
+const VM_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
+async function framed(request, env, csp, maxAge) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });
   const r = await env.ASSETS.fetch(request);
   const h = new Headers(r.headers);
-  h.set('content-security-policy', BOX_CSP);
+  h.set('content-security-policy', csp);
   h.delete('x-frame-options');
   h.delete('cross-origin-opener-policy');
   h.set('access-control-allow-origin', '*');
   h.set('cross-origin-resource-policy', 'cross-origin');
   h.set('x-content-type-options', 'nosniff');
   h.set('referrer-policy', 'no-referrer');
-  if (r.ok) h.set('cache-control', 'public, max-age=3600');
+  if (r.ok) h.set('cache-control', 'public, max-age=' + maxAge);
   return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
 }
 
@@ -182,7 +188,8 @@ export default {
     if (site.pathname === '/relay') {
       try { return await relay(request, env, site); } catch { return reply(500, 'the relay could not finish this request.'); }
     }
-    if (site.pathname.startsWith('/node/')) return nodeBox(request, env);
+    if (site.pathname.startsWith('/node/')) return framed(request, env, BOX_CSP, 3600);
+    if (site.pathname.startsWith('/vm/')) return framed(request, env, VM_CSP, 86400);
     return env.ASSETS.fetch(request);
   },
 };
