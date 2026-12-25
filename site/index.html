@@ -85,7 +85,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 /* thecli.ai - one page, read only. Every command runs in this browser tab. */
 const D=document,W=window,$=s=>D.querySelector(s);
 const term=$('#term'),out=$('#out'),pl=$('#pl'),inp=$('#in'),ty=$('#ty'),cur=$('#cur'),ty2=$('#ty2'),psEl=$('#ps');
-const REPO='https://github.com/3decisionsai/thecli',SITE='https://thecli.ai',VERSION='1.0.0';
+const REPO='https://github.com/3decisionsai/thecli-',SITE='https://thecli.ai',VERSION='1.0.0';
 const el=(t,c,x)=>{const e=D.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pad=(s,n)=>String(s).padEnd(n),lpad=(s,n,c=' ')=>String(s).padStart(n,c);

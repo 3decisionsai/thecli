@@ -252,7 +252,7 @@ These print "Read-only terminal. Files and systems stay as they are.":
 No install is needed for the page itself.
 
 ```sh
-git clone https://github.com/3decisionsai/thecli
+git clone https://github.com/3decisionsai/thecli- thecli
 cd thecli/site
 python3 -m http.server 8080
 # open http://localhost:8080

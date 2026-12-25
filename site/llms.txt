@@ -7,6 +7,6 @@ It offers standard shell commands with pipes, network tools (dig, whois, curl, p
 - Command list: https://thecli.ai/cli.md
 - Run a command by link: https://thecli.ai/?run=help
 - Blank terminal: https://thecli.ai/x
-- Source (MIT): https://github.com/3decisionsai/thecli
+- Source (MIT): https://github.com/3decisionsai/thecli-
 
 All readers, people and programs, are welcome to read and use this site.
