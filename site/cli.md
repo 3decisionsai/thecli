@@ -160,6 +160,8 @@ Every command runs in the browser tab. The terminal is read only.
 - `password [--length N] [--words N]` - A random password or passphrase.
 - `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
 - `command | copy` - Put piped output on the clipboard.
+- `python [-c "<code>"] [file]` - Real Python, in a sandboxed box in this tab.
+- `pip install <name>` - Install a pure Python package into the Python box.
 
 ## time
 
@@ -224,4 +226,4 @@ Every command runs in the browser tab. The terminal is read only.
 
 These print "Read-only terminal. Files and systems stay as they are.":
 
-`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
+`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).

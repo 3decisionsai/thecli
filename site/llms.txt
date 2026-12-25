@@ -12,8 +12,9 @@
 - Device and sensors: `camera` as text, `mic`, `tuner`, `tilt`, `level`, `whereami`, `battery`, `say`, `morse`.
 - Games and effects: `snake`, `2048`, `tetris`, `mines`, `guess`, `matrix`, `life`, `figlet`, `cowsay`.
 - Machines: `machine linux`, `machine mac`, `machine windows` switch the prompt, home folder and familiar command names (dir, cls, Get-ChildItem, pbcopy, sw_vers).
-- A real Linux in the browser: https://thecli.ai/linux boots an actual Linux (kernel 6.8, BusyBox, Lua) in a sandboxed emulator inside the tab. Real shell commands run there, isolated from the device, with no network. `machine vm` does the same from the main page.
+- A real Linux in the browser: https://thecli.ai/linux boots an actual Linux (kernel 6.8, BusyBox, Lua) in a sandboxed emulator inside the tab. Real shell commands run there, isolated from the device. Web requests work there (`wget -qO- http://example.com`), through a rate-limited relay. `machine vm` does the same from the main page.
 - Node in the browser: real `npm install <name>`, `npx <package>` and `node -e "<code>"` run in a sandboxed Node box inside the tab. Nothing is installed on the device. `npx brandfacts <brand or domain>` is built in.
+- Python in the browser: `python` opens a real Python 3.14 prompt (Pyodide) in a sandboxed frame inside the tab. `python -c "print(6*7)"` runs one line and `pip install <name>` loads pure Python packages from PyPI.
 - The classic terminal without the Node box: https://thecli.ai/v1
 
 ## How to use it

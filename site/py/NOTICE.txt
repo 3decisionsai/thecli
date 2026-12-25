@@ -1,0 +1,20 @@
+thecli.ai Python box: third-party software
+
+The files in this folder run real Python inside the browser tab.
+
+  pyodide.mjs, pyodide.asm.mjs, pyodide.asm.wasm, python_stdlib.zip, pyodide-lock.json
+      Pyodide 314.0.8 (CPython 3.14.2 compiled to WebAssembly).
+      License: Mozilla Public License 2.0. Source: https://github.com/pyodide/pyodide
+      CPython itself is under the Python Software Foundation License.
+      Files are unchanged, from the npm package "pyodide" version 314.0.8.
+
+  micropip-0.11.1-py3-none-any.whl
+      micropip, the package installer used by `pip install`. License: MPL-2.0.
+      Source: https://github.com/pyodide/micropip
+
+  packaging-26.1-py3-none-any.whl
+      packaging, used by micropip. License: Apache-2.0 or BSD-2-Clause.
+      Source: https://github.com/pypa/packaging
+
+  py.html, py-frame.js
+      Part of thecli.ai. License: MIT.

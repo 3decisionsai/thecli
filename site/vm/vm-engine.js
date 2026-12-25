@@ -1,8 +1,9 @@
 /*
  * thecli.ai: the Linux machine.
  * A real 32-bit Linux boots here on the v86 emulator (BSD-2-Clause), inside a sandboxed frame
- * with its own empty origin. The machine has no network. It talks to the terminal page
- * through its serial console, as text messages only.
+ * with its own empty origin. It talks to the terminal page through its serial console, as text
+ * messages. The frame itself has no network access: web requests made inside the machine are
+ * handed to the terminal page, which sends them through the site's rate-limited relay.
  */
 import { V86 } from './libv86.mjs';
 const send = m => parent.postMessage(Object.assign({ vm: 1 }, m), '*');
@@ -12,7 +13,7 @@ let emu = null, buf = '', ready = false, job = null, started = 0;
 function onChar(ch) {
   buf += ch;
   if (!ready) {
-    if (/[%#$] $/.test(buf) && !started) { started = 1; emu.serial0_send("stty -echo; export PS1='" + MARK + "'; export TERM=dumb; cd /root 2>/dev/null; echo\n"); buf = ''; }
+    if (/[%#$] $/.test(buf) && !started) { started = 1; emu.serial0_send("stty -echo; export PS1='" + MARK + "'; export TERM=dumb; cd /root 2>/dev/null; (ifconfig eth0 up && udhcpc -i eth0 -n -q -t 3 -T 1) >/dev/null 2>&1; echo\n"); buf = ''; }
     else if (started && buf.includes(MARK) && /\n[^\n]*<<thecli>>$/.test(buf)) { ready = true; buf = ''; send({ ready: 1 }); }
     return;
   }
@@ -20,6 +21,22 @@ function onChar(ch) {
   const i = buf.indexOf(MARK);
   if (i >= 0) { const out = buf.slice(0, i); buf = buf.slice(i + MARK.length); if (out) send({ id: job, out }); const id = job; job = null; send({ id, done: 1 }); }
   else if (buf.length > MARK.length && (ch === '\n' || buf.length > 512)) { const keep = buf.length - MARK.length; send({ id: job, out: buf.slice(0, keep) }); buf = buf.slice(keep); }
+}
+
+/* Web requests from the machine leave through the terminal page, which sends them over the site's rate-limited relay. */
+const pending = {};
+let rid = 0;
+function netFetch(url, opts) {
+  return new Promise(resolve => {
+    const id = ++rid;
+    const headers = {};
+    try { new Headers(opts && opts.headers || {}).forEach((v, k) => { headers[k] = v; }); } catch (e) { /* no headers */ }
+    let body = null;
+    if (opts && opts.body) { try { body = typeof opts.body === 'string' ? opts.body : new TextDecoder().decode(opts.body); } catch (e) { body = null; } }
+    const timer = setTimeout(() => { delete pending[id]; resolve(new Response('The request took longer than 30 seconds.\n', { status: 504, statusText: 'Timeout' })); }, 30000);
+    pending[id] = r => { clearTimeout(timer); resolve(new Response(r.status === 204 || r.status === 304 ? null : r.buf, { status: r.status >= 200 && r.status < 600 ? r.status : 502, headers: r.headers || {} })); };
+    send({ net: 1, rid: id, url: String(url), method: String(opts && opts.method || 'GET').toUpperCase(), headers, body });
+  });
 }
 
 function boot() {
@@ -31,17 +48,21 @@ function boot() {
     vga_bios: { url: new URL('./vgabios.bin', import.meta.url).href },
     bzimage: { url: new URL('./linux.bin', import.meta.url).href },
     cmdline: 'tsc=reliable mitigations=off random.trust_cpu=on console=ttyS0',
+    net_device: { type: 'ne2k', relay_url: 'fetch' },
     autostart: true,
     disable_keyboard: true, disable_mouse: true, disable_speaker: true,
   });
+  const hook = () => { const na = emu.network_adapter; if (!na) return setTimeout(hook, 200); na.fetch = netFetch; };
+  hook();
   emu.add_listener('serial0-output-byte', b => onChar(String.fromCharCode(b)));
-  emu.add_listener('download-progress', e => { if (e.total) send({ progress: Math.round(e.loaded / e.total * 100), file: String(e.file_name || '').split('/').pop() }); });
+  emu.add_listener('download-progress', e => { if (e.total) send({ progress: Math.round(e.loaded / e.total * 100), got: e.loaded, total: e.total, file: String(e.file_name || '').split('/').pop() }); });
   emu.add_listener('emulator-ready', () => send({ stage: 'booting' }));
 }
 
 addEventListener('message', e => {
   if (e.source !== parent || !e.data || e.data.vm !== 1) return;
   const d = e.data;
+  if (d.op === 'net') { const f = pending[d.rid]; if (f) { delete pending[d.rid]; f(d); } return; }
   if (d.op === 'boot') { if (!emu) { try { boot(); } catch (err) { send({ fail: String(err && err.message || err) }); } } else if (ready) send({ ready: 1 }); return; }
   if (!ready) return;
   if (d.op === 'run') { if (job) { send({ id: d.id, done: 1, busy: 1 }); return; } job = d.id; buf = ''; emu.serial0_send(String(d.line).replace(/[\r\n]+/g, ' ') + '\n'); return; }

@@ -31,7 +31,7 @@ A browser tab can read another site only when that site allows it. `curl` and `h
 - A request that carries a key is sent straight from the browser first. The relay is used when the target refuses browser requests. `curl --direct` keeps a request in the browser. `curl --relay` sends it through the relay.
 - Keys never go into the address bar, the share link, the history listing or the saved session. They are masked on screen.
 
-The same Worker also sets the headers for the Node box files under `/node/` and the Linux machine files under `/vm/` (see below). It adds no logic there.
+The same Worker also sets the headers for the Node box files under `/node/`, the Linux machine files under `/vm/` and the Python files under `/py/` (see below). It adds no logic there.
 
 Every other command runs with no server.
 
@@ -53,6 +53,15 @@ How it is built, and why it is safe:
 - The box's own Content-Security-Policy (set in `src/worker.js`) allows code evaluation and the esm.sh host, because the runtime fetches its code transformer (esbuild-wasm) from there. The terminal page's policy allows no outside script.
 - Limits: one command runs for at most 120 seconds, and printed output is capped at 60,000 characters. Packages that need native binaries or raw network sockets do not run.
 
+## Python
+
+`python` runs real CPython 3.14 in the tab through [Pyodide](https://pyodide.org) (MPL-2.0). `python` alone opens a prompt, `python -c "<code>"` runs one line, `python <file>` runs a file from the terminal's file tree, and piped text runs as a script. `pip install <name>` loads a pure Python package from PyPI.
+
+- It runs in a Worker inside a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. The page exchanges text messages with it and prints them with `textContent`.
+- A run stops after 30 seconds or on Ctrl+C. Stopping ends the Worker, so the next run starts a fresh Python.
+- The files are in `site/py/`, about 13 MB (about 5 MB over the wire), loaded only when `python` or `pip` is first used. `site/py/NOTICE.txt` lists each file, its license and where it comes from.
+- Packages are installed into the tab's memory only. Packages with compiled parts need a build made for the browser.
+
 ## Machines
 
 `machine linux`, `machine mac` and `machine windows` switch the terminal's look-alike profile: the prompt, the home folder, the system name and familiar command names (`dir`, `cls`, `type`, `Get-ChildItem`, `pbcopy`, `sw_vers`, `ifconfig`). `machine cli` returns to the default. `machine node` describes the Node box. Every command still runs in the browser tab.
@@ -61,7 +70,8 @@ How it is built, and why it is safe:
 
 `machine vm` boots an actual 32-bit Linux (kernel 6.8, BusyBox, Lua) inside the tab and sends every line you type to its shell. https://thecli.ai/linux opens straight into it. `vm <command>` runs one line there from any machine, and its output works in pipes. `exit` returns to thecli. `vm reset` starts the machine fresh.
 
-- It runs on the [v86](https://github.com/copy/v86) emulator (BSD-2-Clause) in a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. Its Content-Security-Policy allows no outside host: the machine has no network.
+- It runs on the [v86](https://github.com/copy/v86) emulator (BSD-2-Clause) in a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. Its Content-Security-Policy allows no outside host.
+- Internet: web requests only. A request made inside the machine (`wget -qO- http://example.com`) is handed to the terminal page, which sends it through the same rate-limited relay as `curl`: GET, HEAD and POST, public names only, up to 4 MB, upgraded to HTTPS on the way out. Use `http://` addresses inside the machine. Other ports, ssh and `https://` addresses stay offline, and ping is answered inside the machine.
 - Commands there are real: files can be created and deleted, but only inside the machine's memory. Nothing touches the visitor's device, and it is gone when the tab closes.
 - It is a line mode over the machine's serial console. Programs that redraw the whole screen (vi, top) need a full terminal.
 - The files are in `site/vm/`, about 13 MB, loaded only when the machine is first used. `site/vm/NOTICE.txt` lists each file, its license and where it comes from.
@@ -231,6 +241,8 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `password [--length N] [--words N]` - A random password or passphrase.
 - `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
 - `command | copy` - Put piped output on the clipboard.
+- `python [-c "<code>"] [file]` - Real Python, in a sandboxed box in this tab.
+- `pip install <name>` - Install a pure Python package into the Python box.
 
 ### time
 
@@ -295,7 +307,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 These print "Read-only terminal. Files and systems stay as they are.":
 
-`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm pip pip3 gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
+`rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
 ## Run it locally
 
 No install is needed for the page itself.

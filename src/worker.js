@@ -39,6 +39,7 @@ const PER_CONNECTION = 30;          // relay requests a minute for one connectio
 const PER_MINUTE_TOTAL = 900;       // relay requests a minute for the whole site
 const MAX_REQUEST = 64 * 1024;      // bytes accepted from the page
 const MAX_RESPONSE = 1024 * 1024;   // bytes read from the target
+const MAX_RAW = 4 * 1024 * 1024;    // bytes read when the caller asks for the bytes as they are (the Linux machine)
 const TIMEOUT_MS = 12000;
 const METHODS = new Set(['GET', 'HEAD', 'POST']);
 const BLOCKED_HOST = /(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|corp|test|invalid|example|onion)$/i;
@@ -124,7 +125,9 @@ async function relay(request, env, site) {
   const type = upstream.headers.get('content-type') || '';
   let body = null;
   if (method !== 'HEAD' && upstream.body) {
-    if (type && !TEXTUAL.test(type)) {
+    const raw = q.raw === true;
+    const limit = raw ? MAX_RAW : MAX_RESPONSE;
+    if (!raw && type && !TEXTUAL.test(type)) {
       try { await upstream.body.cancel(); } catch { /* already closed */ }
       body = '[binary data, ' + (upstream.headers.get('content-length') || 'unknown') + ' bytes, ' + type + ']';
     } else {
@@ -135,7 +138,7 @@ async function relay(request, env, site) {
         const { done, value } = await reader.read();
         if (done) break;
         total += value.length;
-        if (total > MAX_RESPONSE) { chunks.push(value.subarray(0, value.length - (total - MAX_RESPONSE))); try { await reader.cancel(); } catch { /* closed */ } break; }
+        if (total > limit) { chunks.push(value.subarray(0, value.length - (total - limit))); try { await reader.cancel(); } catch { /* closed */ } break; }
         chunks.push(value);
       }
       body = new Blob(chunks);
@@ -144,7 +147,7 @@ async function relay(request, env, site) {
   return new Response(body, {
     status: 200,
     headers: {
-      'content-type': 'text/plain; charset=utf-8',
+      'content-type': q.raw === true ? 'application/octet-stream' : 'text/plain; charset=utf-8',
       'x-content-type-options': 'nosniff',
       'cache-control': 'no-store',
       'x-relay-status': String(upstream.status),
@@ -166,6 +169,12 @@ const BOX_CSP = "default-src 'none'; script-src 'self' https://esm.sh 'unsafe-ev
  * It runs the v86 emulator, which compiles machine code to WebAssembly, and reads its own files.
  * It allows no outside host at all, so the machine has no network.
  */
+/*
+ * The Python box (site/py/) runs Pyodide in a Worker inside its sandboxed frame. The Worker is
+ * started from a data address, so the site's own address is named in the policy. It may fetch
+ * its own files and pure Python packages from PyPI.
+ */
+const pyCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval' 'unsafe-eval' data: blob:; worker-src data: blob:; connect-src 'self' ${o} https://pypi.org https://files.pythonhosted.org; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
 const VM_CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 async function framed(request, env, csp, maxAge) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });
@@ -190,6 +199,7 @@ export default {
     }
     if (site.pathname.startsWith('/node/')) return framed(request, env, BOX_CSP, 3600);
     if (site.pathname.startsWith('/vm/')) return framed(request, env, VM_CSP, 86400);
+    if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
     return env.ASSETS.fetch(request);
   },
 };
