@@ -13,7 +13,9 @@ let emu = null, buf = '', ready = false, job = null, started = 0;
 function onChar(ch) {
   buf += ch;
   if (!ready) {
-    if (/[%#$] $/.test(buf) && !started) { started = 1; emu.serial0_send("stty -echo; export PS1='" + MARK + "'; export TERM=dumb; cd /root 2>/dev/null; (ifconfig eth0 up && udhcpc -i eth0 -n -q -t 3 -T 1) >/dev/null 2>&1; echo\n"); buf = ''; }
+    /* The machine's wget speaks plain http, and the relay upgrades every request to https on the way out.
+       So wget takes https:// addresses too, and curl <address> prints a page. */
+    if (/[%#$] $/.test(buf) && !started) { started = 1; emu.serial0_send("stty -echo; export PS1='" + MARK + "'; export TERM=dumb; cd /root 2>/dev/null; (ifconfig eth0 up && udhcpc -i eth0 -n -q -t 3 -T 1) >/dev/null 2>&1; wget(){ local a n=$#; while [ $n -gt 0 ]; do a=$1; shift; case $a in https://*) a=http://${a#https://};; esac; set -- \"$@\" \"$a\"; n=$((n-1)); done; command wget \"$@\"; }; curl(){ local a u=; for a in \"$@\"; do case $a in -*) ;; *) u=$a;; esac; done; [ -n \"$u\" ] || { echo 'usage: curl <address>'; return 2; }; case $u in *://*) ;; *) u=http://$u;; esac; wget -qO- \"$u\"; }; echo\n"); buf = ''; }
     else if (started && buf.includes(MARK) && /\n[^\n]*<<thecli>>$/.test(buf)) { ready = true; buf = ''; send({ ready: 1 }); }
     return;
   }
@@ -54,7 +56,9 @@ function boot() {
   });
   const hook = () => { const na = emu.network_adapter; if (!na) return setTimeout(hook, 200); na.fetch = netFetch; };
   hook();
-  emu.add_listener('serial0-output-byte', b => onChar(String.fromCharCode(b)));
+  const dec = new TextDecoder('utf-8');
+  const one = new Uint8Array(1);
+  emu.add_listener('serial0-output-byte', b => { one[0] = b; const ch = dec.decode(one, { stream: true }); if (ch) onChar(ch); });
   emu.add_listener('download-progress', e => { if (e.total) send({ progress: Math.round(e.loaded / e.total * 100), got: e.loaded, total: e.total, file: String(e.file_name || '').split('/').pop() }); });
   emu.add_listener('emulator-ready', () => send({ stage: 'booting' }));
 }
