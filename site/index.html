@@ -272,13 +272,18 @@ async function complete(){if(gh.textContent){gTake();return}const q=cparts(),val
   const b=el('div','blk');echoLine(b,S.ps,inp.value);b.append(el('div','o',c.map(k=>k.split('/').filter(Boolean).pop()+(k.endsWith('/')?'/':'')).join('  ')));out.append(b);follow(b)}
 /* The light text after the cursor is a suggestion: the rest of a line typed before, or the completion of the word.
    Swipe right, press Tab or press the right arrow at the end of the line to take it. */
-let G=null,gT=0;
+let G=null,gT=0;const GFILE=new Set(['files','text filters']),GFILECMD=new Set(['jq','base64','xxd','md5','sha256sum','sha1sum','python','node','js','json','yaml','csv','diff','box']);
 function gOK(){return D.activeElement===inp&&!S.reader&&!S.scr&&!S.live&&!S.vmIn&&!S.busy}
 function gSched(){clearTimeout(gT);gT=setTimeout(gMake,S.machine==='vm'?180:40)}
 async function gMake(){const v=inp.value;if(!v.trim()||!gOK()||(inp.selectionStart??v.length)!==v.length){G={v,t:''};gh.textContent='';return}
   let t='';for(let i=S.hist.length-1;i>=0&&i>S.hist.length-200;i--){const hl=S.hist[i];if(hl.length>v.length&&hl.startsWith(v)&&mask(hl)===hl){t=hl.slice(v.length);break}}
-  if(!t){const q=cparts();let c=null;try{c=await cands(q)}catch(e){}if(inp.value!==v)return;
-    if(c&&c.length){let pre=c[0];for(const k of c)while(!k.startsWith(pre))pre=pre.slice(0,-1);const pick=c.length===1?c[0]+(c[0].endsWith('/')?'':' '):pre.length>q.wd.length?pre:c[0];if(pick.startsWith(q.wd))t=pick.slice(q.wd.length)}}
+  /* A word is completed only once it has a first letter, and a file name only after a command that reads files. */
+  const q=cparts(),inVm=S.machine==='vm'&&typeof VMPASS!=='undefined'&&!VMPASS.test(v),c0=CM[((/(?:^|[|;&])\s*([^\s|;&]+)[^|;&]*$/.exec(q.v)||[])[1]||'').toLowerCase()];
+  const fileOK=inVm||(c0&&(GFILE.has(c0.group)||GFILECMD.has(c0.names[0])));
+  if(!t&&q.wd&&(q.isCmd||q.isPkg||fileOK)){let c=null;try{c=await cands(q)}catch(e){}if(inp.value!==v)return;
+    if(c&&c.length){let pre=c[0];for(const k of c)while(!k.startsWith(pre))pre=pre.slice(0,-1);/* Several matches with nothing more in common: suggest one only if it was used before. */
+      let used='';if(c.length>1&&pre.length<=q.wd.length){const set=new Set(c);for(let i=S.hist.length-1;i>=0&&!used;i--)for(const w of S.hist[i].split(/[\s|;&]+/))if(set.has(w)){used=w;break}}
+      const pick=c.length===1?c[0]+(c[0].endsWith('/')?'':' '):pre.length>q.wd.length?pre:used;if(pick&&pick.startsWith(q.wd))t=pick.slice(q.wd.length)}}
   G={v,t:t.slice(0,MAXIN-v.length)};redraw()}
 function gTake(){const t=gh.textContent;if(!t)return false;G=null;setVal(inp.value+t);follow();return true}
 let pasteInfo=null;
