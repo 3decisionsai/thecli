@@ -168,7 +168,9 @@ function enter(){const v=inp.value;
   /* While a program runs in Linux, a typed line is that program's input. */
   if(S.vmIn&&!S.reader){setVal('');if(typeof TABRE!=='undefined'&&TABRE.test(v)){tabDo(v.trim().split(/\s+/)[1]);return}S.vmIn(v+'\n',v);return}
   if(!S.reader&&!v.trim()&&(S.live||S.busy))return;setVal('');
-  if(S.reader){const raw=S.raw&&S.raw.clean===v?S.raw.raw:v;S.raw=null;if(S.blk){echoLine(S.blk,S.ps,mask(v));follow(S.blk)}const r=S.reader;r(raw);return}
+  if(S.reader){const raw=S.raw&&S.raw.clean===v?S.raw.raw:v;S.raw=null;if(S.blk){echoLine(S.blk,S.ps,mask(v));follow(S.blk)}const r=S.reader;
+    /* exit or quit leaves any question a command asks: a game, a prompt, a try pick. */
+    if(/^\s*(exit|quit)\s*$/i.test(v)&&!(S.ropt&&S.ropt.multi)){r(null);return}r(raw);return}
   submit(v)}
 function ctrlC(){const v=inp.value;if(!S.busy&&!S.live&&!S.reader&&typeof tabStop==='function'&&tabStop()){setVal('');return}
   if(S.live||S.reader||S.busy)interrupt();else{const b=el('div','blk');echoLine(b,S.ps,v+'^C');out.append(b);follow(b)}setVal('')}

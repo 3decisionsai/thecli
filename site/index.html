@@ -283,7 +283,9 @@ function enter(){const v=inp.value;
   /* While a program runs in Linux, a typed line is that program's input. */
   if(S.vmIn&&!S.reader){setVal('');if(typeof TABRE!=='undefined'&&TABRE.test(v)){tabDo(v.trim().split(/\s+/)[1]);return}S.vmIn(v+'\n',v);return}
   if(!S.reader&&!v.trim()&&(S.live||S.busy))return;setVal('');
-  if(S.reader){const raw=S.raw&&S.raw.clean===v?S.raw.raw:v;S.raw=null;if(S.blk){echoLine(S.blk,S.ps,mask(v));follow(S.blk)}const r=S.reader;r(raw);return}
+  if(S.reader){const raw=S.raw&&S.raw.clean===v?S.raw.raw:v;S.raw=null;if(S.blk){echoLine(S.blk,S.ps,mask(v));follow(S.blk)}const r=S.reader;
+    /* exit or quit leaves any question a command asks: a game, a prompt, a try pick. */
+    if(/^\s*(exit|quit)\s*$/i.test(v)&&!(S.ropt&&S.ropt.multi)){r(null);return}r(raw);return}
   submit(v)}
 function ctrlC(){const v=inp.value;if(!S.busy&&!S.live&&!S.reader&&typeof tabStop==='function'&&tabStop()){setVal('');return}
   if(S.live||S.reader||S.busy)interrupt();else{const b=el('div','blk');echoLine(b,S.ps,v+'^C');out.append(b);follow(b)}setVal('')}
@@ -1177,11 +1179,17 @@ C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts 
   if(mode==='lookup'||mode==='products'){const d=val.replace(/^https?:\/\//i,'').replace(/[/?#].*$/,'');
     path=o.product?'/v1/facts?product='+E(val):/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(d)?'/v1/facts?domain='+E(d.toLowerCase()):'/v1/facts?brand='+E(val);if(mode==='products')path+='&include=products'}
   else{const size=lim||(mode==='search'?10:20);path=mode==='search'?'/v1/search?q='+E(val):'/v1/products?q='+E(val)+(o.inn?'&brand='+E(o.inn):'');if(lim)path+='&limit='+lim;if(o.page>1)path+='&offset='+(o.page-1)*size}
-  x.req('GET '+BF+path);let j,r;
+  x.req('GET '+BF+path);let j,r,fb=null;
   for(let n=1;;n++){
     try{r=await get(BF+path,x,{type:'res',headers:{accept:'application/json'},timeout:15000})}catch(e){if(e instanceof Int)throw e;return x.err('The Brand Facts registry could not be reached.')}
     let tx='';try{tx=await r.text()}catch(e){}try{j=JSON.parse(tx)}catch(e){j=null}
-    if(!r.ok){const er=(j&&j.error)||{};x.err(r.status+(er.code?' '+er.code:'')+(er.message?': '+er.message:typeof er==='string'?': '+er:''));
+    if(!r.ok){const er=(j&&j.error)||{};
+      /* No record with that exact name: search the registry for the words, open the closest brand, and keep the other words as a filter. */
+      if(r.status===404&&mode==='lookup'&&!fb&&!o.product&&path.startsWith('/v1/facts?brand=')&&!((j&&Array.isArray(j.suggestions)&&j.suggestions.length)||(Array.isArray(er.suggestions)&&er.suggestions.length))){
+        let sj=null;x.req('GET '+BF+'/v1/search?q='+E(val));try{const sr=await get(BF+'/v1/search?q='+E(val),x,{type:'res',headers:{accept:'application/json'},timeout:15000});if(sr.ok)sj=JSON.parse(await sr.text())}catch(e){if(e instanceof Int)throw e}
+        const rs=(sj&&Array.isArray(sj.results)?sj.results:[]).filter(t=>t&&t.type!=='product'&&(t.domain||t.record)),lv=val.toLowerCase(),hit=rs.find(t=>t.name&&lv.includes(String(t.name).toLowerCase()))||rs.find(t=>t.match==='name')||rs[0];
+        if(hit){const nw=String(hit.name||'').toLowerCase().split(/[^a-z0-9]+/);fb={kw:lv.split(/[^a-z0-9]+/).filter(w=>w.length>2&&!nw.includes(w))};path='/v1/facts?domain='+E(String(hit.domain||hit.record).toLowerCase());x.req('GET '+BF+path);n=0;continue}}
+      x.err(r.status+(er.code?' '+er.code:'')+(er.message?': '+er.message:typeof er==='string'?': '+er:''));
       if(r.status===429)x.print('Lookups with no key are limited to 10 a minute. Try again in a minute.');
       const sg=Array.isArray(er.suggestions)?er.suggestions.slice(0,6):[];if(sg.length){x.print('Closest records:');x.btns(sg.map(s=>{const nm=typeof s==='string'?s:(s.name||s.domain||s.record||''),key=typeof s==='string'?s:(s.domain||s.record||s.name||'');return [cut(nm,40),'brandfacts '+bfq(key)]}).filter(b=>b[0]))}
       return 1}
@@ -1201,7 +1209,10 @@ C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts 
       if(j.page){x.print('');x.link(S2(j.page),S2(j.page))}}
     else{x.head('# '+S2(j.name)+'  '+S2(j.record||j.domain));x.print(S2(j.fact_count??(j.facts||[]).length)+' facts, read '+S2(j.read_on)+(j.parent&&j.parent.name?', product of '+S2(j.parent.name):''));
       if(j.summary){x.print('');x.print(S2(j.summary))}
-      const secs=[],by={};for(const f of Array.isArray(j.facts)?j.facts:[]){const s=S2(f.section)||'Facts';if(!by[s]){by[s]=[];secs.push(s)}by[s].push(f)}
+      let F=Array.isArray(j.facts)?j.facts:[];
+      if(fb){const m=fb.kw.length?F.filter(f=>{const t=(S2(f.section)+' '+S2(f.label)+' '+S2(f.statement)).toLowerCase();return fb.kw.some(k=>t.includes(k))}):[];x.print('');
+        x.mute(m.length?'Closest record to "'+cut(val,40)+'". '+m.length+' of its facts mention '+fb.kw.join(', ')+':':'Closest record to "'+cut(val,40)+'".');if(m.length)F=m}
+      const secs=[],by={};for(const f of F){const s=S2(f.section)||'Facts';if(!by[s]){by[s]=[];secs.push(s)}by[s].push(f)}
       for(const s of secs){x.print('');x.head('## '+s);for(const f of by[s]){x.print('  '+(f.label?S2(f.label)+': ':'')+S2(f.statement));if(f.source)x.print('    source: '+cut(S2(f.source),300),'m')}}
       if(j.page){x.print('');x.link(S2(j.page),S2(j.page))}}
     x.src('The Brand Facts registry (thebrandfacts.ai)');return 0}
@@ -1246,7 +1257,7 @@ async function flightRoute(x,from,to,when){const ap=async c=>{let j;try{j=await 
   x.print(pad('air time',10)+'about '+Math.floor(h)+' h '+String(Math.round(h%1*60)).padStart(2,'0')+' min nonstop');if(dt)x.print(pad('date',10)+dt.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}));
   x.link(dt?'flights and times for this date':'flights and times for this route','https://www.google.com/travel/flights?q='+encodeURIComponent('Flights from '+A.iata+' to '+B.iata+(iso?' on '+iso:'')));
   x.src('airport-data.com (airports). The link opens Google Flights.');return 0}
-C('flight',GTR,'A flight by number, or the flights between two airports.',async(a,x)=>{{const m=/^([a-z]{3})\s*(?:\s+to\s+|\s*-\s*|\s+)([a-z]{3})(?:\s+(?:on\s+)?(\S+))?$/i.exec(a.join(' ').trim());if(m)return flightRoute(x,m[1].toUpperCase(),m[2].toUpperCase(),m[3])}
+C('flight flights',GTR,'A flight by number, or the flights between two airports.',async(a,x)=>{{const m=/^([a-z]{3})\s*(?:\s+to\s+|\s*-\s*|\s+)([a-z]{3})(?:\s+(?:on\s+)?(\S+))?$/i.exec(a.join(' ').trim());if(m)return flightRoute(x,m[1].toUpperCase(),m[2].toUpperCase(),m[3])}
   let c=a.join('').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c)return usage(x);
   const tries=[c],m=/^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/.exec(c);if(m&&AIRL[m[1]])tries.unshift(AIRL[m[1]]+m[2]);
   /* the route: airline, origin and destination for a flight number, whether or not it is flying */
@@ -1508,6 +1519,7 @@ async function vmMeta(){try{return (await idb('get',VMETA))||{}}catch(e){return 
 async function vmOn(x,kind,name){const st=await vmUp(x,kind,name);if(st)return st;setMachine('vm');const k=VM.kind;
   x.print(VM.restored?KINDS[k]+' is on, as you saved it'+(VM.name!=='main'?' ('+VM.name+')':'')+'.':k==='small'?'Linux is on. exit turns it off. linux full is a bigger one with a package manager.':KINDS[k]+' is on. apk add <name> installs tools. linux save keeps it.');return 0}
 C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',async(a,x)=>{const k=(a[0]||'').toLowerCase(),n=(a[1]||'').toLowerCase();
+  if(k==='64'){x.print('The 64-bit Linux runs on its own page, in Chrome or Edge on a computer. It loads about 120 MB and starts in one to three minutes.');x.link('open the 64-bit Linux',SITE+'/linux64');return 0}
   if(k==='full'&&a.length===1)return vmOn(x,'full');
   if(k==='big'&&a.length===1)return vmOn(x,'big');
   if(k==='small'&&a.length===1)return vmOn(x,'small');
@@ -1519,7 +1531,7 @@ C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',
   if(k==='autosave'&&a.length<=2){if(n==='on'||n==='off'){try{await idb('put',VAUTO,n==='on')}catch(e){return x.err('linux: this browser could not keep the setting.')}}let on=false;try{on=!!(await idb('get',VAUTO))}catch(e){}x.print('Autosave is '+(on?'on: the machine is saved when you type exit or linux off.':'off.'));return 0}
   if(k==='off'&&a.length===1){await vmAuto(x);vmReset();if(S.machine==='vm')setMachine('cli');x.print('Linux is off.');return 0}
   if(!a.length)return vmOn(x);
-  return x.run(['vm',...a])},{u:'linux [full|big|save|saves|load|forget|autosave|off|command]'});
+  return x.run(['vm',...a])},{u:'linux [full|big|64|save|saves|load|forget|autosave|off|command]'});
 async function vmAuto(x){if(!VM||!VM.ok)return;let on=false;try{on=!!(await idb('get',VAUTO))}catch(e){}if(on)await vmSave(x,VM.name||'main')}
 async function vmSave(x,name){if(VM.qp)await VM.qp;if(Object.keys(VM.jobs).length)return x.err('linux: a command is still running in a tab. Save when it ends.');const v=VM,id=++v.n;let st=null;if(x.tty){st=el('div','o m','saving ...');x.blk.append(st);follow(x.blk)}
   const d=await new Promise(done=>{v.jobs[id]={out(){},done};try{v.f.contentWindow.postMessage({vm:1,op:'save',id},'*')}catch(e){done({failed:'no machine'})}});if(st)st.remove();
@@ -1779,7 +1791,7 @@ C('mines minesweeper',GG,'Clear the field, avoid the mines.',async(a,x)=>{if(!x.
     L.set(rows.join('\n')+'\nmines '+N+'   flags '+flag.flat().filter(Boolean).length+(won?'   cleared. you win':over?'   boom. game over':'')+'\n'+hint('arrows move, Enter opens, f flags','tap opens a square. Turn on flag mode to mark mines'));if(over)L.stop()};
   draw();await L.done});
 const GUESS='about above actor adult after again agent agree ahead alarm album alert alive allow alone along alter among angle angry apple apply arena argue arise array aside asset audio avoid award aware badly baker basic beach began begin being below bench birth black blame blank blind block blood board boost bound brain brand bread break brick brief bring broad brown build buyer cable carry catch cause chain chair chart chase cheap check chest chief child claim class clean clear click climb clock close coach coast could count court cover craft crash cream crime cross crowd crown curve cycle daily dance death delay depth doubt dozen draft drama dream dress drink drive early earth eight empty enemy enjoy enter entry equal error event every exact exist extra faith false fault fiber field fifth fight final first flash fleet floor fluid focus force forth found frame fresh front fruit fully funny giant given glass globe grace grade grand grant grass great green gross group grown guard guess guest guide happy heart heavy hotel house human ideal image index inner input issue joint judge known label large laser later laugh layer learn least leave legal level light limit local logic loose lower lucky lunch magic major maker march match maybe metal might minor model money month moral motor mount mouse mouth movie music never night noise north novel nurse ocean offer often order other ought paint panel paper party peace phase phone photo piece pilot pitch place plain plane plant plate point pound power press price pride prime print prior prize proof proud prove queen quick quiet quite radio raise range rapid ratio reach ready refer right river robot rough round route royal scale scene scope score sense serve seven shall shape share sharp sheet shelf shell shift shirt shock shoot short shown sight since sixth skill sleep slide small smart smile solid solve sorry sound south space spare speak speed spend split sport staff stage stand start state steam steel stick still stock stone store storm story strip study stuff style sugar suite super sweet table taste teach thank theme there thick thing think third three throw tight today topic total touch tough tower track trade train treat trend trial truck truly trust truth twice under union unity until upper urban usage usual valid value video visit vital voice waste watch water wheel where which while white whole whose woman world worry worth would write wrong young youth'.split(' ');
-C('guess wordle',GG,'Find the five-letter word in six tries.',async(a,x)=>{if(!x.tty)return x.err('guess: this game needs the screen.');const ans=GUESS[rnd(GUESS.length)];x.print('Guess the five-letter word. You have six tries.');x.mute('[A] right letter, right place   (a) right letter, other place   a  not in the word');
+C('guess wordle',GG,'Find the five-letter word in six tries.',async(a,x)=>{if(!x.tty)return x.err('guess: this game needs the screen.');const ans=GUESS[rnd(GUESS.length)];x.print('Guess the five-letter word. You have six tries. Type exit to stop.');x.mute('[A] right letter, right place   (a) right letter, other place   a  not in the word');
   for(let n=1;n<=6;n++){let g;for(;;){g=await x.read('guess '+n+'/6 > ');if(g==null)return 130;g=g.trim().toLowerCase();if(/^[a-z]{5}$/.test(g))break;x.mute('Type five letters.')}
     const res=Array(5).fill(0),left=[...ans];for(let i=0;i<5;i++)if(g[i]===ans[i]){res[i]=2;left[i]=null}for(let i=0;i<5;i++)if(!res[i]){const k=left.indexOf(g[i]);if(k>=0){res[i]=1;left[k]=null}}
     x.print([...g].map((c,i)=>res[i]===2?'['+c.toUpperCase()+']':res[i]===1?'('+c+')':' '+c+' ').join(''),'h');

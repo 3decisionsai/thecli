@@ -217,7 +217,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `machine [cli|linux|mac|windows|vm|node]` - Switch the terminal between machine profiles.
 - `colour [on|off]` - Show the colours programs print in Linux, or keep the grays.
 - `vm <command>   example: vm 'uname -a; ls /'` - Run a command in the real Linux machine.
-- `linux [full|big|save|saves|load|forget|autosave|off|command]` - Turn on a real Linux in this tab. exit turns it off.
+- `linux [full|big|64|save|saves|load|forget|autosave|off|command]` - Turn on a real Linux in this tab. exit turns it off.
 - `tab [new|1|2|3|close]` - Open or switch a Linux tab. Each tab is its own shell.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.

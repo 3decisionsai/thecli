@@ -234,6 +234,47 @@ const boxCsp = o => `default-src 'none'; script-src 'self' ${o} https://esm.sh '
  */
 const pyCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval' 'unsafe-eval' data: blob:; worker-src data: blob:; connect-src 'self' ${o} https://pypi.org https://files.pythonhosted.org https://cdn.jsdelivr.net/pyodide/; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
 const vmCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' ${o}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
+/*
+ * The 64-bit Linux (site/vm64/, page /linux64). QEMU compiled to WebAssembly needs shared memory, which a browser
+ * gives only to a page that is cross-origin isolated, so this page and its files carry their own headers.
+ * Two files are larger than one static asset may be, so they are stored in parts and joined here.
+ */
+const VM64_PARTS = { 'qemu-system-x86_64.wasm': [2, 'application/wasm'], 'load-rootfs.data': [5, 'application/octet-stream'] };
+const vm64Csp = o => `default-src 'none'; script-src 'self' ${o} 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: http://localhost:9999 ws://localhost:9999; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+function vm64Headers(h, origin) {
+  h.set('cross-origin-opener-policy', 'same-origin');
+  h.set('cross-origin-embedder-policy', 'require-corp');
+  h.set('cross-origin-resource-policy', 'same-origin');
+  h.set('content-security-policy', vm64Csp(origin));
+  h.set('x-content-type-options', 'nosniff');
+  h.set('referrer-policy', 'no-referrer');
+  return h;
+}
+async function vm64(request, env, site) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });
+  const name = site.pathname === '/linux64' ? null : site.pathname.slice('/vm64/'.length);
+  const big = name && Object.prototype.hasOwnProperty.call(VM64_PARTS, name) ? VM64_PARTS[name] : null;
+  if (!big) {
+    const r = await env.ASSETS.fetch(new Request(new URL(site.pathname, site.origin), request));
+    const h = vm64Headers(new Headers(r.headers), site.origin);
+    h.delete('x-frame-options');
+    if (r.ok) h.set('cache-control', name === null ? 'no-cache' : 'public, max-age=86400');
+    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+  }
+  const urls = Array.from({ length: big[0] }, (_, i) => new URL('/vm64/' + name + '.part' + String(i).padStart(2, '0'), site.origin));
+  const heads = await Promise.all(urls.map(u => env.ASSETS.fetch(new Request(u, { method: 'HEAD' }))));
+  if (heads.some(r => !r.ok)) return reply(404, 'that file is not here.');
+  const total = heads.reduce((n, r) => n + Number(r.headers.get('content-length') || 0), 0);
+  const h = vm64Headers(new Headers({ 'content-type': big[1], 'cache-control': 'public, max-age=86400' }), site.origin);
+  if (total) h.set('content-length', String(total));
+  if (request.method === 'HEAD') return new Response(null, { status: 200, headers: h });
+  const { readable, writable } = new TransformStream();
+  (async () => {
+    try { for (const u of urls) { const r = await env.ASSETS.fetch(new Request(u)); await r.body.pipeTo(writable, { preventClose: true }); } await writable.close(); }
+    catch (e) { try { await writable.abort(e); } catch { /* closed */ } }
+  })();
+  return new Response(readable, { status: 200, headers: h });
+}
 async function framed(request, env, csp, maxAge) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });
   const r = await env.ASSETS.fetch(request);
@@ -258,6 +299,7 @@ export default {
     if (site.pathname.startsWith('/node/')) return framed(request, env, boxCsp(site.origin), 3600);
     if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);
     if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
+    if (site.pathname === '/linux64' || site.pathname.startsWith('/vm64/')) return vm64(request, env, site);
     return env.ASSETS.fetch(request);
   },
 };

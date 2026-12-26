@@ -26,11 +26,17 @@ C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts 
   if(mode==='lookup'||mode==='products'){const d=val.replace(/^https?:\/\//i,'').replace(/[/?#].*$/,'');
     path=o.product?'/v1/facts?product='+E(val):/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(d)?'/v1/facts?domain='+E(d.toLowerCase()):'/v1/facts?brand='+E(val);if(mode==='products')path+='&include=products'}
   else{const size=lim||(mode==='search'?10:20);path=mode==='search'?'/v1/search?q='+E(val):'/v1/products?q='+E(val)+(o.inn?'&brand='+E(o.inn):'');if(lim)path+='&limit='+lim;if(o.page>1)path+='&offset='+(o.page-1)*size}
-  x.req('GET '+BF+path);let j,r;
+  x.req('GET '+BF+path);let j,r,fb=null;
   for(let n=1;;n++){
     try{r=await get(BF+path,x,{type:'res',headers:{accept:'application/json'},timeout:15000})}catch(e){if(e instanceof Int)throw e;return x.err('The Brand Facts registry could not be reached.')}
     let tx='';try{tx=await r.text()}catch(e){}try{j=JSON.parse(tx)}catch(e){j=null}
-    if(!r.ok){const er=(j&&j.error)||{};x.err(r.status+(er.code?' '+er.code:'')+(er.message?': '+er.message:typeof er==='string'?': '+er:''));
+    if(!r.ok){const er=(j&&j.error)||{};
+      /* No record with that exact name: search the registry for the words, open the closest brand, and keep the other words as a filter. */
+      if(r.status===404&&mode==='lookup'&&!fb&&!o.product&&path.startsWith('/v1/facts?brand=')&&!((j&&Array.isArray(j.suggestions)&&j.suggestions.length)||(Array.isArray(er.suggestions)&&er.suggestions.length))){
+        let sj=null;x.req('GET '+BF+'/v1/search?q='+E(val));try{const sr=await get(BF+'/v1/search?q='+E(val),x,{type:'res',headers:{accept:'application/json'},timeout:15000});if(sr.ok)sj=JSON.parse(await sr.text())}catch(e){if(e instanceof Int)throw e}
+        const rs=(sj&&Array.isArray(sj.results)?sj.results:[]).filter(t=>t&&t.type!=='product'&&(t.domain||t.record)),lv=val.toLowerCase(),hit=rs.find(t=>t.name&&lv.includes(String(t.name).toLowerCase()))||rs.find(t=>t.match==='name')||rs[0];
+        if(hit){const nw=String(hit.name||'').toLowerCase().split(/[^a-z0-9]+/);fb={kw:lv.split(/[^a-z0-9]+/).filter(w=>w.length>2&&!nw.includes(w))};path='/v1/facts?domain='+E(String(hit.domain||hit.record).toLowerCase());x.req('GET '+BF+path);n=0;continue}}
+      x.err(r.status+(er.code?' '+er.code:'')+(er.message?': '+er.message:typeof er==='string'?': '+er:''));
       if(r.status===429)x.print('Lookups with no key are limited to 10 a minute. Try again in a minute.');
       const sg=Array.isArray(er.suggestions)?er.suggestions.slice(0,6):[];if(sg.length){x.print('Closest records:');x.btns(sg.map(s=>{const nm=typeof s==='string'?s:(s.name||s.domain||s.record||''),key=typeof s==='string'?s:(s.domain||s.record||s.name||'');return [cut(nm,40),'brandfacts '+bfq(key)]}).filter(b=>b[0]))}
       return 1}
@@ -50,7 +56,10 @@ C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts 
       if(j.page){x.print('');x.link(S2(j.page),S2(j.page))}}
     else{x.head('# '+S2(j.name)+'  '+S2(j.record||j.domain));x.print(S2(j.fact_count??(j.facts||[]).length)+' facts, read '+S2(j.read_on)+(j.parent&&j.parent.name?', product of '+S2(j.parent.name):''));
       if(j.summary){x.print('');x.print(S2(j.summary))}
-      const secs=[],by={};for(const f of Array.isArray(j.facts)?j.facts:[]){const s=S2(f.section)||'Facts';if(!by[s]){by[s]=[];secs.push(s)}by[s].push(f)}
+      let F=Array.isArray(j.facts)?j.facts:[];
+      if(fb){const m=fb.kw.length?F.filter(f=>{const t=(S2(f.section)+' '+S2(f.label)+' '+S2(f.statement)).toLowerCase();return fb.kw.some(k=>t.includes(k))}):[];x.print('');
+        x.mute(m.length?'Closest record to "'+cut(val,40)+'". '+m.length+' of its facts mention '+fb.kw.join(', ')+':':'Closest record to "'+cut(val,40)+'".');if(m.length)F=m}
+      const secs=[],by={};for(const f of F){const s=S2(f.section)||'Facts';if(!by[s]){by[s]=[];secs.push(s)}by[s].push(f)}
       for(const s of secs){x.print('');x.head('## '+s);for(const f of by[s]){x.print('  '+(f.label?S2(f.label)+': ':'')+S2(f.statement));if(f.source)x.print('    source: '+cut(S2(f.source),300),'m')}}
       if(j.page){x.print('');x.link(S2(j.page),S2(j.page))}}
     x.src('The Brand Facts registry (thebrandfacts.ai)');return 0}

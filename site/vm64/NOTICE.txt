@@ -1,0 +1,14 @@
+thecli.ai Linux 64 (site/vm64/): third-party software
+
+QEMU, compiled to WebAssembly by the QEMU Wasm project. GPL-2.0.
+  Files: qemu-system-x86_64.wasm (served from two parts), out.js, qemu-system-x86_64.worker.js, load-rom.*
+  Source: https://github.com/ktock/qemu-wasm  (QEMU: https://www.qemu.org)
+  These files are the builds published at https://github.com/ktock/qemu-wasm-demo, unchanged.
+Alpine Linux for x86_64 (kernel, initramfs and root file system). Each package carries its own license; the kernel is GPL-2.0.
+  Files: load-kernel.*, load-initramfs.*, load-rootfs.* (the data is served from five parts)
+  Source: https://alpinelinux.org and https://git.alpinelinux.org/aports
+c2w-net-proxy, the in-browser network stack from container2wasm. Apache-2.0.
+  Files: c2w-net-proxy.wasm.gzip, stack.js, stack-worker.js
+  Source: https://github.com/container2wasm/container2wasm
+  Changed here: stack-worker.js starts with a wrapper that asks sites directly and falls back to thecli's relay.
+xterm.js 5.3.0 and xterm-pty 0.13.0. MIT.

@@ -100,6 +100,16 @@ python -c "import requests; print(requests.get('https://pypi.org/pypi/requests/j
 - Packages arrive through the same relay as other web requests, as plain `http://` addresses upgraded to HTTPS on the way out, up to 48 MB each. Programs that open their own HTTPS connections (`git clone https://...`, `pip install`) stay offline.
 - `site/vm/full/NOTICE.txt` says how the image was built and lists the licenses.
 
+### The 64-bit Linux: `/linux64`
+
+`linux 64` links to https://thecli.ai/linux64, a separate page that runs Alpine Linux for x86_64. It is experimental.
+
+- The emulator is QEMU compiled to WebAssembly (the QEMU Wasm project). It needs shared memory, so the page is served cross-origin isolated (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`) and works in Chrome and Edge on a computer.
+- It loads about 120 MB and reaches a prompt in one to three minutes. The machine has 1 GB of memory and a 486 MB disk held in that memory. The emulator fails above about 1 GB.
+- Two files are larger than one static asset may be (the emulator, 41 MB, and the root file system, 83 MB). They are stored in parts in `site/vm64/` and the Worker joins them (`vm64()` in `src/worker.js`).
+- Internet: the network stack runs in the browser and asks for pages with `fetch`, so it reaches sites that answer a browser page (the npm registry, for example). The Alpine package servers do not, so `apk add` does not work there yet.
+- 64-bit programs run: the Codex CLI binary from its npm package downloads, unpacks and starts.
+
 ### Saving
 
 `linux save` keeps the machine that is on, small or full, in the browser's own storage; `linux save <name>` keeps a named copy. `linux saves` lists them, `linux load <name>` opens one and `linux forget [name]` deletes one. `linux` and `linux full` open the copy named `main` when there is one. `linux autosave on` saves when you type `exit` or `linux off`. Nothing is sent to a server.
@@ -359,7 +369,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `machine [cli|linux|mac|windows|vm|node]` - Switch the terminal between machine profiles.
 - `colour [on|off]` - Show the colours programs print in Linux, or keep the grays.
 - `vm <command>   example: vm 'uname -a; ls /'` - Run a command in the real Linux machine.
-- `linux [full|big|save|saves|load|forget|autosave|off|command]` - Turn on a real Linux in this tab. exit turns it off.
+- `linux [full|big|64|save|saves|load|forget|autosave|off|command]` - Turn on a real Linux in this tab. exit turns it off.
 - `tab [new|1|2|3|close]` - Open or switch a Linux tab. Each tab is its own shell.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.

@@ -96,6 +96,7 @@ async function vmMeta(){try{return (await idb('get',VMETA))||{}}catch(e){return 
 async function vmOn(x,kind,name){const st=await vmUp(x,kind,name);if(st)return st;setMachine('vm');const k=VM.kind;
   x.print(VM.restored?KINDS[k]+' is on, as you saved it'+(VM.name!=='main'?' ('+VM.name+')':'')+'.':k==='small'?'Linux is on. exit turns it off. linux full is a bigger one with a package manager.':KINDS[k]+' is on. apk add <name> installs tools. linux save keeps it.');return 0}
 C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',async(a,x)=>{const k=(a[0]||'').toLowerCase(),n=(a[1]||'').toLowerCase();
+  if(k==='64'){x.print('The 64-bit Linux runs on its own page, in Chrome or Edge on a computer. It loads about 120 MB and starts in one to three minutes.');x.link('open the 64-bit Linux',SITE+'/linux64');return 0}
   if(k==='full'&&a.length===1)return vmOn(x,'full');
   if(k==='big'&&a.length===1)return vmOn(x,'big');
   if(k==='small'&&a.length===1)return vmOn(x,'small');
@@ -107,7 +108,7 @@ C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',
   if(k==='autosave'&&a.length<=2){if(n==='on'||n==='off'){try{await idb('put',VAUTO,n==='on')}catch(e){return x.err('linux: this browser could not keep the setting.')}}let on=false;try{on=!!(await idb('get',VAUTO))}catch(e){}x.print('Autosave is '+(on?'on: the machine is saved when you type exit or linux off.':'off.'));return 0}
   if(k==='off'&&a.length===1){await vmAuto(x);vmReset();if(S.machine==='vm')setMachine('cli');x.print('Linux is off.');return 0}
   if(!a.length)return vmOn(x);
-  return x.run(['vm',...a])},{u:'linux [full|big|save|saves|load|forget|autosave|off|command]'});
+  return x.run(['vm',...a])},{u:'linux [full|big|64|save|saves|load|forget|autosave|off|command]'});
 async function vmAuto(x){if(!VM||!VM.ok)return;let on=false;try{on=!!(await idb('get',VAUTO))}catch(e){}if(on)await vmSave(x,VM.name||'main')}
 async function vmSave(x,name){if(VM.qp)await VM.qp;if(Object.keys(VM.jobs).length)return x.err('linux: a command is still running in a tab. Save when it ends.');const v=VM,id=++v.n;let st=null;if(x.tty){st=el('div','o m','saving ...');x.blk.append(st);follow(x.blk)}
   const d=await new Promise(done=>{v.jobs[id]={out(){},done};try{v.f.contentWindow.postMessage({vm:1,op:'save',id},'*')}catch(e){done({failed:'no machine'})}});if(st)st.remove();
