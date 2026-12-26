@@ -329,7 +329,7 @@ These print "These sample files stay fixed. Type linux for a real shell where th
 No install is needed for the page itself.
 
 ```sh
-git clone https://github.com/3decisionsai/thecli- thecli
+git clone https://github.com/3decisionsai/thecli thecli
 cd thecli/site
 python3 -m http.server 8080
 # open http://localhost:8080
