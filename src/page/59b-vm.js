@@ -32,7 +32,16 @@ async function vmNet(v,d){const post=(m,tr)=>{try{v.f.contentWindow.postMessage(
 /* Saved machines are kept under vm3:<kind>:<name>. A small list of their sizes and dates is kept beside them. */
 const vkey=(kind,name)=>'vm3:'+kind+':'+name,VMETA='vm3:list',VAUTO='vm3:autosave',SNAME=/^[a-z0-9][a-z0-9_-]{0,23}$/;
 function idb(op,key,val){if(HOSTED)return Promise.reject(new Error('saving is off in '+MODE+' mode'));return new Promise((res,rej)=>{let r;try{r=indexedDB.open('thecli',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
-  r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
+  r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv');
+    // Keep the snapshot and its listing together. A quota error rolls both back.
+    let q;
+    if(op==='save'){
+      q=s.get(VMETA);
+      q.onsuccess=()=>{try{
+        const list=q.result||{};list[key]={bytes:val.byteLength,at:Date.now()};
+        s.put(val,key);s.put(list,VMETA)
+      }catch(e){tx.abort()}};
+    }else q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
     tx.oncomplete=()=>{db.close();res(q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}})}
 async function vmUp(x,kind,name){if(kind===true)kind='full';if(VM&&kind&&(VM.kind!==kind||(name&&VM.name!==name)))vmReset();if(VM&&VM.ok)return 0;kind=kind||(VM?VM.kind:'small');const full=kind!=='small';let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
   if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=12'+(full?'&full=1':'')+(kind==='big'?'&mem=512':'')+(MODE==='embed'?'&embed=1':'');const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,kind,name:name||'main',last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
@@ -77,7 +86,7 @@ C('vm','system views','Run a command in the real Linux machine.',async(a,x)=>{if
 /* In machine vm mode, a typed line goes to the Linux shell whole, pipes and all. */
 async function vmLine(t,blk,signal){const x=mkctx(true,null,blk,signal);x.name='vm';
   if(/^\s*(exit|logout|quit)\s*$/.test(t)&&typeof TABS!=='undefined'&&CUR>0){tabClose(CUR);S.status=0;return ''}
-  if(/^\s*(exit|logout|quit)\s*$/.test(t)){await vmAuto(x);setMachine('cli');x.print('Back in thecli.');S.status=0;return x.buf.join('\n')}
+  if(/^\s*(exit|logout|quit)\s*$/.test(t)){S.status=await vmAuto(x);if(!S.status){setMachine('cli');x.print('Back in thecli.')}return x.buf.join('\n')}
   if(/^\s*help\s*$/.test(t)){x.head('Linux');
     if(VM&&VM.full){x.row('apk add <name>','install a tool, such as python3, git, gcc, htop');x.row('vi, nano, top, less','open on a full screen');}
     else{x.row('linux full','a bigger Linux with a package manager (about 25 MB)','linux full');x.row('vi, top, less','open on a full screen');}
@@ -106,15 +115,24 @@ C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',
   if(k==='load'&&a.length===2){const m=await vmMeta(),q=Object.keys(m).filter(t=>t.split(':')[2]===n).sort((p,r)=>m[r].at-m[p].at)[0];if(!q)return x.err('linux: there is no saved machine named '+cut(n,24)+'. linux saves lists them.');vmReset();return vmOn(x,q.split(':')[1],n)}
   if(k==='forget'&&a.length<=2){const m=await vmMeta(),nm=n||'main',qs=Object.keys(m).filter(t=>t.split(':')[2]===nm);for(const q of qs){try{await idb('delete',q)}catch(e){}delete m[q]}try{await idb('put',VMETA,m)}catch(e){}x.print(qs.length?'The kept copy is deleted.':'There was no kept copy.');return 0}
   if(k==='autosave'&&a.length<=2){if(n==='on'||n==='off'){try{await idb('put',VAUTO,n==='on')}catch(e){return x.err('linux: this browser could not keep the setting.')}}let on=false;try{on=!!(await idb('get',VAUTO))}catch(e){}x.print('Autosave is '+(on?'on: the machine is saved when you type exit or linux off.':'off.'));return 0}
-  if(k==='off'&&a.length===1){await vmAuto(x);vmReset();if(S.machine==='vm')setMachine('cli');x.print('Linux is off.');return 0}
+  if(k==='off'&&a.length===1){if(await vmAuto(x))return 1;vmReset();if(S.machine==='vm')setMachine('cli');x.print('Linux is off.');return 0}
   if(!a.length)return vmOn(x);
   return x.run(['vm',...a])},{u:'linux [full|big|64|save|saves|load|forget|autosave|off|command]'});
-async function vmAuto(x){if(!VM||!VM.ok)return;let on=false;try{on=!!(await idb('get',VAUTO))}catch(e){}if(on)await vmSave(x,VM.name||'main')}
+async function vmAuto(x){
+  if(!VM||!VM.ok||HOSTED)return 0;
+  let on;
+  try{on=await idb('get',VAUTO)}catch(e){return x.err('linux: could not read the autosave setting. Linux is still running.')}
+  if(on&&await vmSave(x,VM.name||'main')){
+    x.print('Linux is still running. Try linux save again before leaving.');
+    return 1
+  }
+  return 0
+}
 async function vmSave(x,name){if(VM.qp)await VM.qp;if(Object.keys(VM.jobs).length)return x.err('linux: a command is still running in a tab. Save when it ends.');const v=VM,id=++v.n;let st=null;if(x.tty){st=el('div','o m','saving ...');x.blk.append(st);follow(x.blk)}
   const d=await new Promise(done=>{v.jobs[id]={out(){},done};try{v.f.contentWindow.postMessage({vm:1,op:'save',id},'*')}catch(e){done({failed:'no machine'})}});if(st)st.remove();
   if(d.busy)return x.err('linux: the machine is busy. Save when the command ends.');if(!d.saved)return x.err('linux: the machine could not be saved.');
-  const bytes=d.saved.byteLength,key=vkey(v.kind,name);try{await idb('put',key,d.saved)}catch(e){return x.err('linux: this browser has no room to keep it ('+(bytes/1048576).toFixed(0)+' MB).')}
-  v.name=name;try{const m=await vmMeta();m[key]={bytes,at:Date.now()};await idb('put',VMETA,m)}catch(e){}
+  const bytes=d.saved.byteLength,key=vkey(v.kind,name);try{await idb('save',key,d.saved)}catch(e){return x.err('linux: this browser has no room to keep it ('+(bytes/1048576).toFixed(0)+' MB).')}
+  v.name=name;
   x.print('Saved in this browser: '+(bytes/1048576).toFixed(0)+' MB'+(name!=='main'?', as '+name:'')+'. '+(name!=='main'?'linux load '+name:v.kind==='small'?'linux':'linux '+v.kind)+' opens it next time.');return 0}
 /* Completion inside Linux asks the machine itself: one short hidden command, only while the machine is idle. */
 function vmQuery(line){const v=VM,ch=vch();if(!v||!v.ok||!v.chok[ch]||vbusy(ch)||v.qp)return Promise.resolve(null);const id=++v.n;let text='';

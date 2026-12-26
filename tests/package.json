@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "test": "npm run unit && playwright test",
+    "audit": "playwright test commands.spec.mjs regressions.spec.mjs",
     "unit": "node --test install.unit.mjs",
     "strict": "STRICT=1 playwright test"
   },

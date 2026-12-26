@@ -61,10 +61,10 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 
 ## text filters
 
-- `grep [-i -v -n -c -o] <pattern> [file]  (or after a pipe)` - Keep lines that match.
+- `grep [-i -v -n -c -o] [-m N] <pattern> [file]  (or after a pipe)` - Keep lines that match.
 - `head [-n N] [file]` - First lines.
 - `tail [-n N] [file]` - Last lines.
-- `wc [-l -w -c] [file]` - Count lines, words, characters.
+- `wc [-l -w -c -m] [file]` - Count lines, words, bytes or characters.
 - `sort [-r -n -u -k N] [file]` - Sort lines.
 - `uniq [-c -d -u] [file]` - Drop repeated neighbor lines.
 - `cut -d <sep> -f <list>  or  cut -c <list>` - Pick columns or characters.
@@ -168,7 +168,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
 - `command | copy` - Put piped output on the clipboard.
 - `python [-c "<code>"] [file]` - Real Python, in a sandboxed box in this tab.
-- `pip install <name>` - Install a Python package in this tab.
+- `pip install <name> [name ...]` - Install a Python package in this tab.
 
 ## time
 
@@ -297,6 +297,8 @@ An agent that cannot run a page can still run commands that read public informat
 - `https://thecli.ai/api/run?cmd=weather+london` returns JSON: `{command, output, status, ms, cached, truncated}`. Add `&format=text` for plain text.
 - `https://thecli.ai/api` lists the commands offered and the limits.
 - `https://thecli.ai/mcp` is a Model Context Protocol server (streamable HTTP, no sign-in) with two tools: `run_command` and `list_commands`.
+
+The API and MCP use [RE2JS](https://github.com/le0pard/re2js) for `regex`. Use the browser terminal for JavaScript patterns with lookaround or backreferences. Both versions show up to 100 matches in the first 20,000 characters.
 
 Offered there: weather, dig, host, nslookup, ip, mail, propagation, stock, flight, holidays, advisory, alerts, drug, recalls, trials, pubmed, brandfacts, wiki, define, news, fx, iss, quakes, moon, sun, pkg, tldr, x, and the text tools (jq, base64, grep, sed, awk, sort, head, tail, wc, calc, cron, epoch and more). Pipes work.
 
