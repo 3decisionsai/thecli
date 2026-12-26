@@ -1313,7 +1313,7 @@ async function vmNet(v,d){const post=(m,tr)=>{try{v.f.contentWindow.postMessage(
       const buf=await r.arrayBuffer();for(const k of ['content-length','content-encoding','transfer-encoding','connection'])delete h[k];return post({status:+st,headers:h,buf},[buf])}
     fail(502,'Too many redirects.')}catch(e){fail(502,'The relay could not be reached.')}}
 /* What the full machine keeps between visits lives in this browser's own storage, under the site's name. */
-const VMKEY='linux-full-1';
+const VMKEY='linux-full-2';
 function idb(op,key,val){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('thecli',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
   r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
     tx.oncomplete=()=>{db.close();res(q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}})}
