@@ -1,12 +1,12 @@
 # thecli.ai
 
-A free, open source web terminal. Live at https://thecli.ai
+A terminal in a browser tab: x86 Linux on the v86 emulator, Node with npm and npx, CPython 3.14 with pip, plus dig, whois, curl and jq. Sandboxed, client side, MIT. Live at https://thecli.ai
 
-It is one page that looks and works like a real terminal. It accepts standard terminal commands, pipes and operators, boots a real Linux, runs Node and Python, and adds network tools, device and sensor views, live data, developer tools and games. It works on a phone and on a desktop.
+One HTML page with a shell parser (pipes, `&&`, `;`, quotes, `$VAR`, `$(command)`) and over 160 built-in commands: network tools, developer tools, live data, device sensors and games. Works on a phone and on a desktop.
 
-- **Sandboxed.** A real Linux, a Node box and Python run in sandboxes inside the tab. There you can create, edit and delete files and install packages. All of it lives in the tab's memory, and `linux save` keeps the full Linux in the browser's own storage. Your device stays as it is.
+- **Sandboxed.** Linux, Node and Python each run in a frame with `sandbox="allow-scripts"`. Files and packages live in the tab's memory; `linux save` writes the full Linux to IndexedDB.
 - **Free.** No login, no payment, no ads, no cookies and no tracking.
-- **In your browser.** Every command runs in the browser tab. History lives in the tab only.
+- **Client side.** Every command runs in the tab. One Worker relays `curl` requests that browsers block (CORS).
 - **Open source.** MIT license.
 
 A blank terminal is at https://thecli.ai/x. The site includes a full Node box for `npm install`, `npx` and `node` (version 2). The classic terminal, without the Node box, stays at https://thecli.ai/v1. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.

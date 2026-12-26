@@ -1,6 +1,6 @@
 # thecli.ai
 
-> thecli.ai is a free, open source web terminal. It is one page that looks and works like a real terminal and runs every command in the visitor's browser tab, including a real Linux machine, Node and Python in sandboxes. It needs no login, sets no cookies and does no tracking. The source is MIT licensed.
+> thecli.ai is a terminal in a browser tab: x86 Linux on the v86 emulator, Node with npm and npx, CPython 3.14 with pip, plus dig, whois, curl and jq. Everything runs client side in sandboxed frames. Free, MIT licensed, with no login, cookies or tracking.
 
 ## What it does
 
