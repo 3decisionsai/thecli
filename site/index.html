@@ -65,6 +65,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 #in::selection{background:transparent;color:transparent}
 #sp{height:45vh}
 #gh{color:var(--mu)}
+.logo{display:flex;align-items:center;gap:10px;font-size:28px;font-weight:700;line-height:1;padding:6px 0}.logo svg{flex:none}
 .sb{color:var(--hi);font-weight:600}.sd{color:var(--mu)}.sr{background:var(--fg);color:var(--bg)}
 .scr{margin:0;white-space:pre;overflow:hidden;font:inherit;color:var(--fg)}.scur{background:var(--hi);color:var(--bg)}button.b.on{background:var(--hi);color:var(--bg)}
 @media (pointer:coarse){#term{cursor:pointer;-webkit-tap-highlight-color:transparent}}
@@ -438,7 +439,7 @@ C('help','start','List every command.',(a,x)=>{
   x.print('');},{u:'help [command]'});
 C('man','start','Explain one command.',(a,x)=>{if(!a[0])return usage(x);const c=CM[a[0]];if(!c)return x.err('man: no entry for '+a[0]);
   x.head(c.name);x.print(c.desc);if(c.u)x.print('usage: '+c.u);if(c.names.length>1)x.print('also: '+c.names.slice(1).join(', '))},{u:'man <command>'});
-C('about','start','What this site is.',(a,x)=>{x.head('thecli.ai');x.print('A terminal that runs client side in this browser tab.');x.print('Linux: a real shell with real files. Node: npm, npx, node. Python: python and pip.');x.print('Each runs in a sandboxed frame, in memory. linux save keeps the full Linux in this browser.');x.print('Free, MIT, zero ads, cookies or tracking.');x.link(REPO,REPO,'source: ');x.print('license: MIT');x.link('https://thecli.ai/terms','https://thecli.ai/terms','terms: ')});
+C('about','start','What this site is.',(a,x)=>{x.head('thecli.ai');x.print('A terminal that runs client side in this browser tab.');x.print('Linux: a real shell with real files. Node: npm, npx, node. Python: python and pip.');x.print('Each runs in a sandboxed frame, in memory. linux save keeps the full Linux in this browser.');x.print('Free and open source, MIT. Zero cookies, zero tracking.');x.link(REPO,REPO,'source: ');x.print('license: MIT');x.link('https://thecli.ai/terms','https://thecli.ai/terms','terms: ')});
 C('terms','start','The terms of use.',(a,x)=>{x.print('thecli.ai is free and provided as is, with no warranty. You are responsible for what you run, install and send.');x.print('The relay is for your own interactive use, within its limits.');x.link('https://thecli.ai/terms','https://thecli.ai/terms','full terms: ')});
 C('source','start','Repository link and license.',(a,x)=>{x.link(REPO,REPO);x.print('license: MIT')});
 C('theme','start','Switch between dark and light.',(a,x)=>{const t=a[0]||(theme()==='dark'?'light':'dark');if(!['dark','light'].includes(t))return usage(x);setTheme(t);x.print('theme: '+t)},{u:'theme [dark|light]'});
@@ -993,7 +994,7 @@ async function jsEval(code,decl,signal){const isDecl=/^\s*(let|const|var|functio
   if(!isDecl){r=await sandbox(decl+'return (\n'+code+'\n)',ms,signal,pk);if(!r.syntax)return r}
   const k=code.replace(/[;\s]+$/,'').lastIndexOf(';');if(k>0){const tail=code.replace(/[;\s]+$/,'').slice(k+1);if(tail.trim()&&!/^\s*(let|const|var|function|class|return|if|for|while|throw|try|switch|do|break|continue)\b|^\s*[}{]/.test(tail)){r=await sandbox(decl+code.slice(0,k+1)+'\nreturn (\n'+tail+'\n)',ms,signal,pk);if(!r.syntax){r.decl=isDecl&&!r.err;return r}}}
   r=await sandbox(decl+code,ms,signal,pk);r.decl=isDecl&&!r.err;return r}
-C('js node',GV,'A JavaScript prompt in an isolated worker.',async(a,x)=>{if(V2&&x.name==='node'&&a.length)return boxRun(x,{op:'run',argv:['node',...a]});
+C('js node',GV,'A JavaScript prompt in an isolated worker.',async(a,x)=>{if(x.name==='node'&&a.length)return boxRun(x,{op:'run',argv:['node',...a]});
   while(a.length&&/^(-e|-p|--eval|--print)$/.test(a[0]))a=a.slice(1);const show=r=>{if(r.log)x.print(r.log);if(r.err)x.err(r.err);else if(!r.undef)x.print(r.val);else if(!r.log&&!r.decl)x.mute('undefined')};
   if(a.length||x.stdin!=null){show(await jsEval(a.length?a.join(' '):x.stdin,'',x.signal));return}
   if(!x.tty)return usage(x);x.mute('.exit or Ctrl+C leaves.');{const pn=Object.values(S.pkgs).map(p=>p.v);if(pn.length)x.mute('loaded packages: '+pn.join(', '))}x.btns([['leave js','.exit']]).querySelector('button').addEventListener('click',e=>{e.stopPropagation();e.preventDefault();if(S.reader)S.reader('.exit')},true);
@@ -1124,10 +1125,8 @@ C('world',GT,'Live clocks in several cities.',async(a,x)=>{const L=live(x),draw=
 /* ---------- built-in npm commands ---------- */
 /* PKGS maps an npm package name to the built-in command that stands in for it. Add new ones here. */
 const GN='npm commands',PKGS={brandfacts:'brandfacts',bfp:'brandfacts'};
-const NONODE='This terminal runs in your browser and has no Node. Built-in npm commands: npx brandfacts <brand or domain>';
-C('npx',GN,'Run a built-in npm command.',async(a,x)=>{let i=0;while(a[i]==='-y'||a[i]==='--yes'||a[i]==='-q'||a[i]==='--quiet')i++;const name=String(a[i]||'').replace(/(.)@[^/]*$/,'$1').toLowerCase();
-  if(!Object.prototype.hasOwnProperty.call(PKGS,name)){if(V2&&name){const st=await boxRun(x,{op:'run',argv:['npx',...a.slice(i)]},true);x.src('npm registry, run by almostnode in a sandboxed frame');return st}
-    x.err(NONODE);x.mute('Pure JavaScript packages load into the js prompt with: npm install <name>');if(x.tty){x.mute('Full Node packages run in the current version:');x.link(SITE,SITE)}return 1}return x.run([PKGS[name],...a.slice(i+1)])},{u:'npx <package> <args>'});
+C('npx',GN,'Run a package command, with real Node.',async(a,x)=>{let i=0;while(a[i]==='-y'||a[i]==='--yes'||a[i]==='-q'||a[i]==='--quiet')i++;const name=String(a[i]||'').replace(/(.)@[^/]*$/,'$1').toLowerCase();
+  if(!Object.prototype.hasOwnProperty.call(PKGS,name)){if(!name)return usage(x);const st=await boxRun(x,{op:'run',argv:['npx',...a.slice(i)]},true);x.src('npm registry, run by almostnode in a sandboxed frame');return st}return x.run([PKGS[name],...a.slice(i+1)])},{u:'npx <package> <args>'});
 const BF='https://thebrandfacts.ai',BFUSE='Usage: brandfacts <brand or domain>   brandfacts products <brand or domain>   brandfacts products keyword <words>   brandfacts search <term>   Add --product for a product name, --limit and --page for more results, --json for the API response.';
 const bfq=v=>/^[\w.-]+$/.test(v)?v:'"'+String(v).replace(/(["\\$`])/g,'\\$1')+'"';
 const bfprice=p=>{const c=p.currency?p.currency+' ':'';return p.price_min==null?'':c+p.price_min+(p.price_max!=null&&String(p.price_max)!==String(p.price_min)?' to '+p.price_max:'')};
@@ -1188,49 +1187,18 @@ C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts 
   if(j.next_offset!=null)x.btns([['more','brandfacts '+(mode==='search'?'search ':'products keyword ')+bfq(val)+(o.inn?' --in '+bfq(o.inn):'')+(lim?' --limit '+lim:'')+' --page '+(o.page+1)]]);
   x.src('The Brand Facts registry (thebrandfacts.ai)');return 0},{u:'brandfacts <brand or domain>'});
 
-/* ---------- npm install: a package loads into this tab and runs only inside the isolated js worker ---------- */
+/* The js prompt can hold packages handed to it; the Node box is where npm installs them. */
 S.pkgs={};
-const CDN='https://esm.sh',RESERVED=' break case catch class const continue debugger default delete do else enum export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield await async console print require self globalThis undefined NaN Infinity eval arguments postMessage ';
-function pkgVar(n){let v=n.replace(/^@[^/]+\//,'').replace(/[^A-Za-z0-9_$]+(.)?/g,(m,c)=>c?c.toUpperCase():'');if(!v||/^\d/.test(v)||RESERVED.includes(' '+v+' ')||v.startsWith('__'))v='_'+v;while(Object.values(S.pkgs).some(p=>p.v===v))v+='_';return v}
 let LOCK=null;const pkgLock=()=>LOCK||(LOCK=URL.createObjectURL(new Blob(['for(const k of["fetch","XMLHttpRequest","WebSocket","EventSource","importScripts","indexedDB","caches","BroadcastChannel","Worker"])try{Object.defineProperty(self,k,{value:undefined,writable:false,configurable:false})}catch(e){}try{Object.defineProperty(self,"navigator",{value:Object.freeze({userAgent:"thecli",language:"en",platform:"web",hardwareConcurrency:1,onLine:false}),writable:false,configurable:false})}catch(e){}'],{type:'text/javascript'})));
-/* pkgLoad fetches the package as text, one module at a time, and turns each module into an in-memory address. No outside script runs on the page. */
-async function pkgLoad(spec,x){const st={map:{},count:0,bytes:0,urls:[],path:''},blob=c=>{const u=URL.createObjectURL(new Blob([c],{type:'text/javascript'}));st.urls.push(u);return u};let stub=null;const STUB=()=>stub||(stub=blob('export default {};'));
-  const t0=Date.now();
-  function mod(url){return st.map[url]||(st.map[url]=one(url))}
-  async function one(url){if(++st.count>400)throw new Error('it has more than 400 modules.');if(Date.now()-t0>45000)throw new Error('it took longer than 45 seconds to load.');
-    let r;try{r=await get(url,x,{type:'res',timeout:20000})}catch(e){if(e instanceof Int)throw e;throw new Error('the package source did not answer.')}
-    if(r.status===404){const e=new Error(st.count===1?'no package by that name.':'one of its modules is missing at the source.');e.status=404;throw e}if(!r.ok)throw new Error('the package source answered with status '+r.status+'.');
-    const base=r.url||url;let code=await r.text();st.bytes+=code.length;if(st.bytes>6e6)throw new Error('it is larger than 6 MB.');if(!st.path)st.path=r.headers.get('x-esm-path')||'';
-    const re=/(\bfrom\s*|\bimport\s*)(["'])([^"'\n]+)\2|\bimport\(\s*(["'])([^"'\n]+)\4\s*\)/g,specs=new Set();let m;while((m=re.exec(code)))specs.add(m[3]||m[5]);const rep={};
-    await Promise.all([...specs].map(async s=>{let u=null;try{u=new URL(s,base)}catch(e){}rep[s]=u&&u.protocol==='https:'&&u.host==='esm.sh'&&u.href!==url?await mod(u.href):STUB()}));
-    code=code.replace(re,(all,pre,q,s1,q2,s2)=>s1!=null?pre+q+rep[s1]+q:'import('+q2+rep[s2]+q2+')');return blob(code)}
-  let timer;try{st.entry=await Promise.race([mod(CDN+'/'+spec+'?bundle&target=es2022'),new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error('it took longer than 45 seconds to load.')),45000)})])}catch(e){st.urls.forEach(u=>URL.revokeObjectURL(u));throw e}finally{clearTimeout(timer)}return st}
-const pkgDrop=n=>{const p=S.pkgs[n];if(p){p.urls.forEach(u=>URL.revokeObjectURL(u));delete S.pkgs[n]}};
-C('npm',GN,'Load a pure JavaScript package into this tab for the js prompt.',async(a,x)=>{
+C('npm',GN,'Install and run packages in the Node box.',async(a,x)=>{
   /* npm brandfacts, npm exec brandfacts and npm x brandfacts run the built-in package, as npx does. */
   {const b=/^(exec|x)$/.test(a[0]||'')?a.slice(1).filter(t=>t!=='--'):a;if(b.length&&PKGS[b[0]])return x.run(['npx',...b])}
-  if(V2){if(!a.length)return x.print('npm in the Node box: npm install <name>, npm ls, npm run <script>. Then: npx <name> or node -e "require(\'<name>\')"');const st=await boxRun(x,{op:'run',argv:['npm',...a]},true);x.src('npm registry, run by almostnode in a sandboxed frame');return st}
-  const sub=(a[0]||'').toLowerCase(),rest=a.slice(1).filter(t=>!t.startsWith('-'));
-  if(sub==='exec'||sub==='x')return x.run(['npx',...a.slice(1)]);
-  if(sub==='ls'||sub==='list'){const l=Object.values(S.pkgs);if(!l.length)return x.print('No packages are loaded. Load one with: npm install <name>');x.print('thecli tab');l.forEach((p,i)=>x.print((i===l.length-1?'└── ':'├── ')+p.name+'@'+p.version+'  as '+p.v+'  '+hsz(p.bytes)));return 0}
-  if(['uninstall','remove','rm','un','r'].includes(sub)){if(!rest.length)return usage(x);for(const n of rest){if(S.pkgs[n]){pkgDrop(n);x.print('removed '+n)}else x.print(n+' is not loaded.')}return 0}
-  if(['install','i','add'].includes(sub)){if(!rest.length)return x.err('usage: npm install <name>');let st=0;
-    for(const spec of rest.slice(0,3)){const m=/^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)(?:@([\w.^~*-]+))?$/i.exec(spec);if(!m){x.err('npm: "'+cut(spec,40)+'" is not a package name.');st=1;continue}const name=m[1].toLowerCase();
-      if(Object.prototype.hasOwnProperty.call(PKGS,name)){x.print(name+' is built in. Run: '+PKGS[name]+' <brand or domain>');continue}
-      if(!S.pkgs[name]&&Object.keys(S.pkgs).length>=8){x.err('npm: eight packages are loaded. Remove one with: npm uninstall <name>');st=1;break}
-      x.req('GET '+CDN+'/'+spec);let l;try{l=await pkgLoad(spec,x)}catch(e){if(e instanceof Int)throw e;x.err('npm: '+name+': '+(e.message||e));st=1;continue}
-      pkgDrop(name);const ver=(/@([^/@]+)\//.exec(l.path.replace(/^\/@[^/]+\//,'/'))||[])[1]||m[2]||'latest',p={name,version:ver,v:pkgVar(name),entry:l.entry,urls:l.urls,bytes:l.bytes,count:l.count};S.pkgs[name]=p;
-      const t=await sandbox('const m=require('+JSON.stringify(name)+');return typeof m==="function"?"a function":Object.keys(m).length+" exports"',6000,x.signal,S.pkgs);
-      if(t.err){pkgDrop(name);x.err('npm: '+name+' loaded but did not start in the browser worker: '+cut(t.err,160));st=1;continue}
-      x.print('added '+name+'@'+ver+' as '+p.v+' ('+l.count+(l.count===1?' module, ':' modules, ')+hsz(l.bytes)+', '+t.val+')');
-      x.btns([['js Object.keys('+p.v+').slice(0,8)','js Object.keys('+p.v+').slice(0,8)'],['npm ls','npm ls']]);x.src('esm.sh (npm packages built for browsers)')}
-    return st}
-  x.print('npm here: npm install <name>, npm ls, npm uninstall <name>.');x.print('A package loads into this tab and runs in the isolated js prompt. Example: npm install lodash, then js \'lodash.chunk([1,2,3,4],2)\'');return sub?1:0},{u:'npm install <name>'});
+  if(!a.length)return x.print('npm in the Node box: npm install <name>, npm ls, npm run <script>. Then: npx <name> or node -e "require(\'<name>\')"');const st=await boxRun(x,{op:'run',argv:['npm',...a]},true);x.src('npm registry, run by almostnode in a sandboxed frame');return st},{u:'npm install <name>'});
 
-/* ---------- the Node box (v2). On at every address except /v1, the classic terminal ---------- */
+/* ---------- the Node box: real npm, npx and node in a sandboxed frame ---------- */
 /* A full Node runtime (almostnode, MIT) runs inside a sandboxed frame with its own empty origin.
    The frame cannot read this page. The page and the frame exchange text messages only. */
-const PATHN=location.pathname.replace(/\/+$/,''),V2=PATHN!=='/v1',GB='node box';
+const PATHN=location.pathname.replace(/\/+$/,''),GB='node box';
 let BOX=null;
 function boxReset(){const b=BOX;if(!b)return;BOX=null;clearTimeout(b.t);for(const k of Object.keys(b.jobs))b.jobs[k].done({code:130});b.f.remove()}
 function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=3';
@@ -1249,12 +1217,9 @@ async function boxRun(x,msg,quiet){let st=null;if(x.tty){st=el('div','o m',BOX?'
   if(pending){if(!(quiet&&NOISE.test(pending)))emit(pending);pending=''}
   if(!text&&(res.stdout||res.stderr))for(const l of ansi(String(res.stdout||'')+String(res.stderr||'')).replace(/\n$/,'').split('\n'))if(!(quiet&&NOISE.test(l)))emit(l);
   if(st)st.remove();if(text)x.buf.push(text.replace(/\n$/,''));x.res=res;if(res.timeout)x.err(x.name+': stopped after 120 seconds.');if(x.signal.aborted)throw new Int();return res.code||0}
-const V2URL=SITE+'/v2';
-function v2Only(x){x.print('This command runs in the Node box. This address, /v1, is the classic terminal. Open:');x.link(SITE,SITE);return 1}
-C('box',GB,'Run a shell command inside the Node box.',async(a,x)=>{if(!V2)return v2Only(x);if(!a.length)return usage(x);
+C('box',GB,'Run a shell command inside the Node box.',async(a,x)=>{if(!a.length)return usage(x);
   if(a.length===1&&a[0]==='reset'){boxReset();return x.print('The Node box is empty again.')}
   return boxRun(x,a.length===1?{op:'sh',cmd:a[0]}:{op:'run',argv:a})},{u:"box <command>   example: box 'ls /node_modules | head'"});
-C('v2 v1','start','About the Node box, and the classic terminal at /v1.',(a,x)=>{x.print(V2?'This is thecli v2. npm install, npx and node run in a sandboxed Node box in this tab. Try: npx cowsay hello':'This is the classic terminal, v1. The current version adds a full Node box: real npm install, npx and node.');if(V2){x.mute('The classic terminal, where npm install loads packages into the js prompt:');x.link(SITE+'/v1',SITE+'/v1')}else x.link(SITE,SITE)});
 
 /* ---------- machines: switch the terminal's look-alike profile ---------- */
 /* A machine is a profile: its prompt, home folder, system name and familiar command names.
@@ -1278,7 +1243,7 @@ function setMachine(m){const home=FS.home?FS.home.guest:FS.Users.guest,rel=S.env
   if(m==='mac'){FS.Users={guest:home};delete FS.home;S.env.HOME='/Users/guest';S.env.SHELL='/bin/zsh'}else{FS.home={guest:home};delete FS.Users;S.env.HOME='/home/guest';S.env.SHELL=m==='windows'?'powershell':m==='linux'?'/bin/bash':'/bin/cli'}
   S.env.PWD=rel.startsWith('~')?S.env.HOME+rel.slice(1):rel;delete S.env.OLDPWD;S.machine=m;if(!S.reader)setPS(basePS())}
 C('machine machines','system views','Switch the terminal between machine profiles.',async(a,x)=>{const m=(a[0]||'').toLowerCase().replace(/^(linux-vm|linuxvm|real|v86|vm86|alpine|busybox)$/,'vm').replace(/^(macos|osx|darwin|zsh)$/,'mac').replace(/^(win|powershell|pwsh|cmd|ps)$/,'windows').replace(/^(bash|ubuntu|debian)$/,'linux').replace(/^(default|thecli)$/,'cli');
-  if(m==='node'||m==='v2')return x.run(['v2']);
+  
   if(!m){x.head('machines');for(const k of Object.keys(MACH))x.row('machine '+k,MACH[k].desc+(k===S.machine?'  (current)':''),'machine '+k);x.row('machine node','about the Node box: real npm, npx and node','machine node');x.print('');return 0}
   if(!MACH[m])return x.err('machine: choose one of '+Object.keys(MACH).join(', ')+', node');
   if(m==='vm')return x.run(['linux']);
@@ -1290,7 +1255,7 @@ C('machine machines','system views','Switch the terminal between machine profile
    and prints what comes back as text. Programs that redraw the whole screen need a full terminal. */
 MACH.vm={label:'Linux VM',desc:'a real Linux running in your tab (BusyBox, about 13 MB to load)',uname:'Linux',os:'real Linux in a sandboxed emulator',alias:{}};
 let VM=null;
-const VMPASS=/^\s*(machine|machines|vm|linux|tab|tabs|upload|download|colour|color|xcp|copyto|copyfrom|clear|cls|theme|share|shot|save|v1|v2)\b/;
+const VMPASS=/^\s*(machine|machines|vm|linux|tab|tabs|upload|download|colour|color|xcp|copyto|copyfrom|clear|cls|theme|share|shot|save)\b/;
 function vmReset(){const v=VM;if(!v)return;if(typeof tabsReset==='function')tabsReset();VM=null;clearTimeout(v.t);for(const k of Object.keys(v.jobs))v.jobs[k].done({code:130});v.f.remove()}
 W.addEventListener('message',e=>{const v=VM;if(!v||e.source!==v.f.contentWindow||!e.data||e.data.vm!==1)return;const d=e.data,post=m=>v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*');
   if(d.loaded){if(v.name!==null)idb('get',vkey(v.kind,v.name||'main')).then(b=>b instanceof ArrayBuffer?b:b&&b.arrayBuffer?b.arrayBuffer():null).catch(()=>null).then(st=>{v.restored=!!st;try{v.f.contentWindow.postMessage({vm:1,op:'boot',state:st},'*',st?[st]:[])}catch(e){}});else post({op:'boot'});return}
@@ -1697,16 +1662,19 @@ C('hello hi hey','hidden','Say hello.',(a,x)=>x.print('Hello. Type help to see w
 for(const k of Object.keys(CM))if(!CM[k].hidden||/^(sudo|vim|exit|make|git)$/.test(k))FS.bin[k]='#!/bin/cli\n# built-in command: '+CM[k].name+'\n# '+CM[k].desc+'\n';
 C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecli.ai commands','','Every command runs in the browser tab. Linux, Node and Python run in sandboxes there, in memory.',''];for(const g of GR){if(g==='hidden')continue;o.push('## '+g,'');const seen=new Set();for(const k of Object.keys(CM)){const c=CM[k];if(c.group!==g||c.hidden||seen.has(c.name))continue;seen.add(c.name);o.push('- `'+(c.u||c.name)+'` - '+c.desc)}o.push('')}
   o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## names that point to linux','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Runs in linux.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
-const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
-function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
+/* The logo is the site's icon, the prompt mark, drawn in the text colour beside the name. */
+function logoMark(){const NS='http://www.w3.org/2000/svg',d=el('div','o h logo'),sv=D.createElementNS(NS,'svg'),p=D.createElementNS(NS,'path'),r=D.createElementNS(NS,'rect');
+  sv.setAttribute('viewBox','4 7 24 18');sv.setAttribute('width','44');sv.setAttribute('height','33');sv.setAttribute('aria-hidden','true');
+  p.setAttribute('d','M7 10l7 6-7 6');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','3');p.setAttribute('fill','none');
+  for(const [k,v] of [['x','16'],['y','20'],['width','9'],['height','3'],['fill','currentColor']])r.setAttribute(k,v);sv.append(p,r);
+  d.setAttribute('role','img');d.setAttribute('aria-label','thecli');d.append(sv,el('span','',"thecli"));return d}
+function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);x.node(logoMark());x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
-  if(PATHN==='/v2'){x.print('thecli.ai v2. Full Node in your browser tab: npm install, npx and node, inside a sandboxed box.');x.print('');for(const [n,d,r,f] of [['npx cowsay hello','run a package command','npx cowsay hello'],['npm install','add a package from npm','','npm install '],['node -e','run JavaScript in Node','','node -e "console.log(process.version)"'],['box','any shell command in the box','','box '],['help','every command','help']])x.row(n,d,r,f||'');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
-  x.btns([['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],...(V2?[['npx','','npx cowsay hello']]:[]),['linux'],['python'],['qr','','qr '],['snake'],['about']])}
+  x.btns([['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['snake'],['about']])}
 size();
 const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
-if(PATHN==='/v2')D.title='thecli.ai v2 - a web terminal with a Node box';
 if(Q)submit(Q.slice(0,MAXIN));
 else if(PATHN==='/linux'){D.title='thecli.ai Linux - a real Linux in your browser';submit('linux',{addr:false})}
 redraw();stick();

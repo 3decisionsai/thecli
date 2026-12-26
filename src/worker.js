@@ -214,7 +214,7 @@ async function relay(request, env, site, ctx) {
 }
 
 /*
- * The v2 Node box (site/node/). Its files are loaded only inside a sandboxed frame with an
+ * The Node box (site/node/). Its files are loaded only inside a sandboxed frame with an
  * empty origin, so they need their own headers: scripts may be read from that empty origin,
  * the runtime may evaluate package code, and only this site may frame the box.
  * The runtime fetches its code transformer (esbuild-wasm) from esm.sh, so that one host is

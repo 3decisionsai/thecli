@@ -1,4 +1,4 @@
-thecli.ai v2 Node box: third-party software
+thecli.ai Node box: third-party software
 
 almostnode.js in this folder is a single-file bundle of the open source Node.js runtime
 "almostnode" and the libraries it depends on. It is built with:

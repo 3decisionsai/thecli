@@ -5,11 +5,11 @@ A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with
 One HTML page with a shell parser (pipes, `&&`, `;`, quotes, `$VAR`, `$(command)`) and over 160 built-in commands: network tools, developer tools, live data, device sensors and games. Works on a phone and on a desktop.
 
 - **Sandboxed.** Linux, Node and Python each run in a frame with `sandbox="allow-scripts"`. Files and packages live in the tab's memory; `linux save` writes the full Linux to IndexedDB.
-- **Free.** No login, no payment, no ads, no cookies and no tracking.
+- **Free.** No login, no payment, no cookies and no tracking.
 - **Client side.** Every command runs in the tab. One Worker relays `curl` requests that browsers block (CORS).
 - **Open source.** MIT license.
 
-A blank terminal is at https://thecli.ai/x. The site includes a full Node box for `npm install`, `npx` and `node` (version 2). The classic terminal, without the Node box, stays at https://thecli.ai/v1. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.
+A blank terminal is at https://thecli.ai/x. The site includes a full Node box for `npm install`, `npx` and `node`. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.
 
 ## How it is built
 
@@ -18,7 +18,7 @@ A blank terminal is at https://thecli.ai/x. The site includes a full Node box fo
 - `site/_headers` sets the Content-Security-Policy and the other security headers.
 - `site/sw.js` and `site/manifest.webmanifest` give the offline copy. The page registers the offline cache when the user runs `install`.
 - `src/worker.js` is one small Worker, the relay.
-- `site/node/` holds the v2 Node box: `box.html`, `engine.js` and the bundled runtime.
+- `site/node/` holds the Node box: `box.html`, `engine.js` and the bundled runtime.
 - `site/vm/` holds the Linux machine: the v86 emulator, a BIOS and a small Linux image.
 - `site/py/` holds Python: Pyodide and the browser builds of numpy and pandas.
 
@@ -39,9 +39,9 @@ The same Worker also sets the headers for the Node box files under `/node/`, the
 
 The relay also carries web requests made inside the Linux machine. Every other command runs with no server.
 
-## Version 2: the Node box
+## The Node box
 
-Version 2 is the default at https://thecli.ai (and at https://thecli.ai/v2). It is the terminal with one addition: a real Node runtime in the tab.
+The Node box is a real Node runtime in the tab.
 
 - `npm install <name>` installs from the npm registry into an in-memory file system.
 - `npx <package> <args>` installs the package when needed and runs its command.
@@ -53,7 +53,7 @@ How it is built, and why it is safe:
 - The runtime is [almostnode](https://github.com/macaly/almostnode) (MIT), bundled into `site/node/almostnode.js`. `site/node/NOTICE.txt` lists the bundled packages, their licenses and the build command.
 - The box runs in a frame with `sandbox="allow-scripts"`, so it has its own empty origin. Package code cannot read the terminal page, its history, typed API keys or any storage, and it cannot use the relay. The page and the box exchange text messages only, and the page prints them as text.
 - Nothing is installed on the visitor's device. The box's files live in the tab's memory and are gone when it closes.
-- The box loads only when a v2 command runs. The page still makes no outside request before the first command.
+- The box loads only when one of its commands runs. The page still makes no outside request before the first command.
 - The box's own Content-Security-Policy (set in `src/worker.js`) allows code evaluation and the esm.sh host, because the runtime fetches its code transformer (esbuild-wasm) from there. The terminal page's policy allows no outside script.
 - Limits: one command runs for at most 120 seconds, and printed output is capped at 60,000 characters. Packages that need native binaries or raw network sockets do not run.
 
@@ -433,24 +433,7 @@ C('shout', 'text filters', 'Print text in capitals.', (a, x) => {
 
 ### Built-in npm commands
 
-The terminal has no Node, so `npx <package>` runs a built-in command that stands in for the package. `npx brandfacts <brand or domain>` (second name `bfp`) is the first one. To add another, write its command with `C(...)` and add one line to the `PKGS` map: `{ packagename: 'commandname' }`. `npx name`, `npx -y name`, `npx name@version` and plain `name` then all run it. Any other package prints the list of built-in npm commands.
-
-### Packages in the js prompt
-
-This is how `npm install` works in the classic terminal at https://thecli.ai/v1. There, `npm install <name>` loads a pure JavaScript package into the tab, `npm ls` lists what is loaded and `npm uninstall <name>` removes it. Then use it from `js`:
-
-```
-npm install lodash
-js 'lodash.chunk([1,2,3,4],2)'
-```
-
-How it works, and why it is safe:
-
-- The package is fetched as text from esm.sh, one module at a time. Each module becomes an in-memory (`blob:`) address. No outside script is ever added to the page.
-- The code runs only inside the isolated js worker, after a lockdown module removes network access. It has a time limit and no access to the page.
-- Nothing is installed on the visitor's device. Packages live in the tab and are gone when it closes.
-- Limits: 8 packages, 400 modules and 6 MB for one package. A package that needs Node, files or the network reports that it did not start.
-- The Content-Security-Policy allows `blob:` scripts for this. It allows no outside script host.
+`npx <package>` runs the package in the Node box. A built-in command can stand in for a package and answer at once: `npx brandfacts <brand or domain>` (second name `bfp`) is the first one. To add another, write its command with `C(...)` and add one line to the `PKGS` map: `{ packagename: 'commandname' }`. `npx name`, `npx -y name`, `npx name@version` and plain `name` then all run it. Any other package prints the list of built-in npm commands.
 
 Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rules and the wording rules.
 

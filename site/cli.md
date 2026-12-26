@@ -11,7 +11,6 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `source` - Repository link and license.
 - `theme [dark|light]` - Switch between dark and light.
 - `clear` - Clear the screen.
-- `v2` - About the Node box, and the classic terminal at /v1.
 
 ## shell
 
@@ -178,9 +177,9 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 
 ## npm commands
 
-- `npx <package> <args>` - Run a built-in npm command.
+- `npx <package> <args>` - Run a package command, with real Node.
 - `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
-- `npm install <name>` - Load a pure JavaScript package into this tab for the js prompt.
+- `npm install <name>` - Install and run packages in the Node box.
 
 ## node box
 

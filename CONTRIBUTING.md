@@ -17,7 +17,7 @@ A change is ready to merge when it follows the three sets of rules below.
 8. Load nothing until the user runs the command that needs it. The page makes no outside request before the first command.
 9. Use only data sources that answer browser requests with no key. Replace any source that fails that test.
 10. Never put a key, token or password in the address bar, the share link, the history listing or the saved session. Pass text through `mask()` before you draw or keep it.
-11. No login, no payment, no ads, no cookies, no tracking, no analytics. Store nothing on a server. History lives in the tab only.
+11. No login, no payment, no cookies, no tracking, no analytics. Store nothing on a server. History lives in the tab only.
 12. Put no key, token or account id in the repository.
 13. curl sends GET, HEAD and POST. Other methods print a one-line message that says so.
 
@@ -31,9 +31,9 @@ A change is ready to merge when it follows the three sets of rules below.
 4. It is rate limited for each connection and for the whole site. The counter lives in memory for one minute and is never written to storage.
 5. It reads at most 1 MB from a target and waits at most 12 seconds.
 
-## The Node box (v2)
+## The Node box
 
-`site/node/` is the v2 Node box. Keep these properties:
+`site/node/` is the Node box. Keep these properties:
 
 1. The box frame keeps `sandbox="allow-scripts"` and nothing more. It must never get `allow-same-origin`.
 2. The page treats every message from the box as text and prints it with `textContent`.
