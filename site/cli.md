@@ -289,3 +289,17 @@ addEventListener('message', e => {
 Messages to the frame: `{thecli:1, id, run}`, `{thecli:1, id, input}`, `{thecli:1, id, stop:true}`. Answers carry the same `id` and a `type`: `ready`, `result`, `error`, `input` or `stopped`.
 
 Limits in both modes: 30 commands a minute, one at a time, 120 seconds each, 500 characters in, 60,000 characters out. Nothing is saved in the browser. The camera, microphone, location, sensors, sound, clipboard, downloads and uploads are off. A line that carries a key, token or password is refused. Web requests through the relay have a smaller daily count than the main page. Both modes need a browser that runs JavaScript.
+
+### With no browser: a plain address and an MCP server
+
+An agent that cannot run a page can still run commands that read public information or work on text. The site runs them and returns the text.
+
+- `https://thecli.ai/api/run?cmd=weather+london` returns JSON: `{command, output, status, ms, cached, truncated}`. Add `&format=text` for plain text.
+- `https://thecli.ai/api` lists the commands offered and the limits.
+- `https://thecli.ai/mcp` is a Model Context Protocol server (streamable HTTP, no sign-in) with two tools: `run_command` and `list_commands`.
+
+Offered there: weather, dig, host, nslookup, ip, mail, propagation, stock, flight, holidays, advisory, alerts, drug, recalls, trials, pubmed, brandfacts, wiki, define, news, fx, iss, quakes, moon, sun, pkg, tldr, x, and the text tools (jq, base64, grep, sed, awk, sort, head, tail, wc, calc, cron, epoch and more). Pipes work.
+
+Not offered there: Linux, Node, Python, curl and anything that takes an address to fetch, runs code or uses a device. Those run in a browser, on the visitor's own machine, at https://thecli.ai/agent.
+
+Limits: one command of at most 300 characters, 15 seconds, 60,000 characters out, 10 commands a minute and 300 a day for one connection, and a daily count for everyone. A line that carries a key, token or password is refused. Each call starts fresh, and nothing is stored or logged.

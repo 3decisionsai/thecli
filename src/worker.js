@@ -13,6 +13,7 @@
  * site, held in memory only (the Limiter below) and dropped every minute.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { load } from './cli-server.js';
 
 /* Limiter: one in-memory counter. Nothing is written to storage. */
 export class Limiter extends DurableObject {
@@ -341,6 +342,185 @@ async function hostedPage(request, env, site, embed) {
   return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
 }
 
+/*
+ * Commands for programs: /api/run and /mcp.
+ *
+ * An agent with no browser cannot run the page, so the Worker runs a command for it and returns the text.
+ * The command code is the page's own (src/cli-server.js is built from src/page/). Only commands that read
+ * public information or work on text are offered. Nothing that runs code, opens a machine, takes an address
+ * to fetch, or touches a device is here: those stay in the browser, where they run on the visitor's own machine.
+ *
+ * Limits: one command of at most 300 characters, 15 seconds, 60,000 characters out, 12 web requests, public https
+ * names only, no line that carries a key. 10 commands a minute and 300 a day for one connection, 5,000 a day for
+ * everyone. Each call starts with a fresh shell, so nothing one caller sets is seen by another. Nothing is stored or logged.
+ */
+const API_OK = new Set(('about help man source terms cal date echo env export false history hostname id printf pwd seq true type uname unset uptime which whoami ' +
+  'awk column cut fold grep head nl rev sed sort tac tail tr uniq wc cat ' +
+  'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
+  'define fx iss moon news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
+  'brandfacts stock drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
+const API_MAX_IN = 300, API_MAX_OUT = 60000, API_TIMEOUT_MS = 15000, API_MAX_FETCH = 12, API_CACHE_S = 60;
+const API_DAY = { ipReq: 300, ipBytes: 1e15, siteReq: 5000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 300 };
+const API_PER_CONNECTION = 10, API_PER_MINUTE_TOTAL = 200;
+const KEYLIKE = /(key|token|secret|passw(or)?d|auth\w*)\s*[=:]/i;
+const apiHeaders = extra => ({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex', 'access-control-allow-origin': '*', 'referrer-policy': 'no-referrer', ...extra });
+const json = (status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: apiHeaders({ 'content-type': 'application/json; charset=utf-8', ...extra }) });
+
+/* A stand-in for the page: every property and call answers with itself, so the command code loads with nothing to draw on. */
+function blank() {
+  const f = function () { return p; };
+  const p = new Proxy(f, {
+    get(t, k) {
+      if (k === Symbol.toPrimitive) return () => '';
+      if (k === 'then' || k === 'matches') return k === 'then' ? undefined : false;
+      if (k === 'textContent' || k === 'value' || k === 'innerText' || k === 'className') return '';
+      if (k === 'length' || k === 'offsetTop' || k === 'offsetHeight' || k === 'scrollTop' || k === 'clientHeight' || k === 'width' || k === 'height') return 0;
+      if (k === 'children' || k === 'childNodes') return [];
+      if (k === 'dataset' || k === 'style') return {};
+      return p;
+    },
+    set() { return true; }, apply() { return p; }, construct() { return p; }, defineProperty() { return true; },
+  });
+  return p;
+}
+
+function shell(request, env, site, ctx, ip, count) {
+  /* Every web request a command makes passes here: public https names only, a fixed number of them, and the relay's own rules for the rest. */
+  const reach = async (input, init = {}) => {
+    const raw = typeof input === 'string' ? input : String(input && input.url || input);
+    if (++count.n > API_MAX_FETCH) throw new TypeError('too many web requests for one command.');
+    if (raw === '/relay' || raw.startsWith('/relay?')) {
+      return relay(new Request(site.origin + '/relay', { method: 'POST', headers: { origin: site.origin, 'content-type': 'application/json', 'cf-connecting-ip': ip, 'x-thecli-mode': 'hosted' }, body: init.body }), env, site, ctx);
+    }
+    const target = checkTarget(raw, site.hostname);
+    if (!target) throw new TypeError('that address is not reachable from here.');
+    const headers = new Headers(init.headers || {});
+    if (!headers.has('user-agent')) headers.set('user-agent', 'thecli.ai/1.0 (+https://thecli.ai)');
+    const method = String(init.method || 'GET').toUpperCase();
+    if (!METHODS.has(method)) throw new TypeError('that method is not sent from here.');
+    return fetch(target.href, { method, headers, body: method === 'POST' ? init.body : undefined, signal: init.signal });
+  };
+  const page = blank();
+  const sh = load(page, page, { language: 'en-US', userAgent: 'thecli.ai' }, { pathname: '/agent', search: '', protocol: 'https:', origin: site.origin, href: site.origin + '/agent', hostname: site.hostname, host: site.host },
+    { replaceState() {} }, () => 0, () => {}, { width: 0, height: 0 }, () => ({ matches: false, addEventListener() {} }), () => ({}), reach, undefined, undefined);
+  for (const k of Object.keys(sh.CM)) if (!API_OK.has(sh.CM[k].name)) delete sh.CM[k];
+  return sh;
+}
+
+/* Runs one command and returns { command, output, status, ms }. A refusal comes back as { error, code }. */
+async function runCommand(raw, request, env, site, ctx) {
+  let line = String(raw == null ? '' : raw).replace(/[\r\n]+/g, ' ').trim().replace(/^(npx|npm)\s+(brandfacts|bfp)\b/i, 'brandfacts');
+  if (!line) return { code: 400, error: 'give one command. Example: /api/run?cmd=weather+london' };
+  if (line.length > API_MAX_IN) return { code: 400, error: 'a command is at most ' + API_MAX_IN + ' characters here.' };
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown', t0 = Date.now(), count = { n: 0 };
+  let sh;
+  try { sh = shell(request, env, site, ctx, ip, count); } catch { return { code: 500, error: 'the command runner could not start.' }; }
+  if (KEYLIKE.test(line) || sh.mask(line) !== line) return { code: 400, error: 'a line that carries a key, token or password is refused here.' };
+  const cacheKey = new Request(site.origin + '/api/_cache?c=' + encodeURIComponent(line));
+  const cache = caches.default;
+  try { const hit = await cache.match(cacheKey); if (hit) return { ...(await hit.json()), cached: true, ms: Date.now() - t0 }; } catch { /* no cache */ }
+  const meter = env.LIMITER ? env.LIMITER.get(env.LIMITER.idFromName('api')) : null;
+  if (meter) {
+    const verdict = await meter.check(ip, API_PER_CONNECTION, API_PER_MINUTE_TOTAL, API_DAY, false);
+    if (verdict === 'rest') return { code: 503, error: 'this service has reached its limit for today. It returns at midnight UTC. The terminal at ' + site.origin + ' still works.', retry: 3600 };
+    if (verdict === 'mine') return { code: 429, error: 'this connection has reached its limit for today.', retry: 3600 };
+    if (verdict !== 'ok') return { code: 429, error: 'too many commands. Wait one minute.', retry: 60 };
+  }
+  const ac = new AbortController(); let late = false;
+  const timer = setTimeout(() => { late = true; ac.abort(); }, API_TIMEOUT_MS);
+  let output = '', status = 0;
+  try { output = String(await sh.capture(line, ac.signal)); status = sh.S.status; }
+  catch (e) { if (late || e instanceof sh.Int) { status = 124; output = 'Stopped after ' + API_TIMEOUT_MS / 1000 + ' seconds.'; } else { status = 1; output = 'cli: the command could not finish.'; } }
+  clearTimeout(timer);
+  const truncated = output.length > API_MAX_OUT;
+  if (truncated) output = output.slice(0, API_MAX_OUT);
+  const result = { command: line, output, status, truncated };
+  /* Answers built from public data are kept for a minute, so a popular question costs one lookup. Local answers (date, uuidgen, password) are never kept. */
+  if (status === 0 && count.n > 0 && !truncated) {
+    ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(result), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + API_CACHE_S } })).catch(() => {}));
+  }
+  return { ...result, cached: false, ms: Date.now() - t0 };
+}
+
+const API_ABOUT = site => ({
+  name: 'thecli.ai', what: 'Runs one terminal command that reads public information or works on text, and returns what it printed.',
+  run: site.origin + '/api/run?cmd=weather+london', text: 'add &format=text for plain text', mcp: site.origin + '/mcp',
+  examples: ['weather london', 'dig thecli.ai', 'stock aapl', 'brandfacts time', 'wiki unix | head -3', 'echo hello | base64', 'help'],
+  commands: [...API_OK].sort(),
+  limits: { characters: API_MAX_IN, seconds: API_TIMEOUT_MS / 1000, output: API_MAX_OUT, perMinute: API_PER_CONNECTION, perDay: API_DAY.ipReq },
+  browser: 'Linux, Node, Python and device commands run only in a browser: ' + site.origin + '/agent',
+});
+
+async function apiRun(request, env, site, ctx) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'this address is read with GET.' }, { allow: 'GET, HEAD, OPTIONS' });
+  const cmd = site.searchParams.get('cmd') ?? site.searchParams.get('run') ?? site.searchParams.get('q');
+  if (site.pathname !== '/api/run' || cmd == null) return json(200, API_ABOUT(site));
+  const r = await runCommand(cmd, request, env, site, ctx);
+  if (r.error) return json(r.code, { error: r.error }, r.retry ? { 'retry-after': String(r.retry) } : {});
+  if (site.searchParams.get('format') === 'text') return new Response(r.output + '\n', { status: 200, headers: apiHeaders({ 'content-type': 'text/plain; charset=utf-8', 'x-cli-status': String(r.status) }) });
+  return json(200, r);
+}
+
+/* The same two things as a Model Context Protocol server (streamable HTTP, no session, no sign-in). */
+const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const MCP_TOOLS = [
+  { name: 'run_command', title: 'Run a thecli.ai command',
+    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, flight, wiki, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
+    inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'One command line, at most 300 characters. Example: weather london', maxLength: API_MAX_IN } }, required: ['command'], additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true } },
+  { name: 'list_commands', title: 'List thecli.ai commands',
+    description: 'Lists every command run_command accepts, with a one-line description of each.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } },
+];
+async function mcpCall(msg, request, env, site, ctx) {
+  const ok = result => ({ jsonrpc: '2.0', id: msg.id, result }), bad = (code, message) => ({ jsonrpc: '2.0', id: msg.id ?? null, error: { code, message } });
+  if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return bad(-32600, 'this is not a JSON-RPC 2.0 request.');
+  if (msg.id === undefined) return null;                                   // a notification gets no answer
+  const p = msg.params && typeof msg.params === 'object' ? msg.params : {};
+  if (msg.method === 'initialize') {
+    return ok({ protocolVersion: MCP_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONS[0], capabilities: { tools: {} },
+      serverInfo: { name: 'thecli.ai', title: 'thecli.ai terminal', version: '1.0.0' },
+      instructions: 'Use run_command to run one terminal command that reads public information or works on text. Use list_commands to see what is offered.' });
+  }
+  if (msg.method === 'ping') return ok({});
+  if (msg.method === 'tools/list') return ok({ tools: MCP_TOOLS });
+  if (msg.method === 'tools/call') {
+    const args = p.arguments && typeof p.arguments === 'object' ? p.arguments : {};
+    if (p.name === 'list_commands') {
+      const sh = shell(request, env, site, ctx, 'unknown', { n: 0 });
+      const seen = new Set(), lines = [];
+      for (const c of Object.values(sh.CM)) { if (seen.has(c.name)) continue; seen.add(c.name); lines.push((c.u || c.name) + ' - ' + c.desc); }
+      return ok({ content: [{ type: 'text', text: lines.sort().join('\n') }], isError: false });
+    }
+    if (p.name === 'run_command') {
+      if (typeof args.command !== 'string') return bad(-32602, 'run_command takes one text argument named command.');
+      const r = await runCommand(args.command, request, env, site, ctx);
+      if (r.error) return ok({ content: [{ type: 'text', text: r.error }], isError: true });
+      return ok({ content: [{ type: 'text', text: r.output || '(no output)' }], isError: r.status !== 0 });
+    }
+    return bad(-32602, 'there is no tool with that name.');
+  }
+  return bad(-32601, 'this server offers initialize, ping, tools/list and tools/call.');
+}
+async function mcp(request, env, site, ctx) {
+  const cors = { 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, accept, mcp-protocol-version, mcp-session-id', 'access-control-max-age': '86400' };
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders(cors) });
+  if (request.method !== 'POST') return json(405, { error: 'this is a Model Context Protocol server. Send JSON-RPC with POST. A plain address to run a command is ' + site.origin + '/api/run?cmd=help' }, { allow: 'POST, OPTIONS' });
+  if (Number(request.headers.get('content-length') || 0) > 65536) return json(413, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'the request is larger than 64 KB.' } });
+  let body;
+  try { const text = await request.text(); if (text.length > 65536) throw 0; body = JSON.parse(text); }
+  catch { return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'the request could not be read as JSON.' } }); }
+  if (Array.isArray(body)) {
+    if (!body.length || body.length > 5) return json(400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'send one to five requests.' } });
+    const out = []; for (const m of body) { const r = await mcpCall(m, request, env, site, ctx); if (r) out.push(r); }
+    return out.length ? json(200, out, cors) : new Response(null, { status: 202, headers: apiHeaders(cors) });
+  }
+  const r = await mcpCall(body, request, env, site, ctx);
+  return r ? json(200, r, cors) : new Response(null, { status: 202, headers: apiHeaders(cors) });
+}
+
 async function framed(request, env, csp, maxAge) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });
   const r = await env.ASSETS.fetch(request);
@@ -369,6 +549,8 @@ export default {
     if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);
     if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
     if (site.pathname === '/linux64' || site.pathname.startsWith('/vm64/')) return vm64(request, env, site);
+    if (site.pathname === '/api' || site.pathname.startsWith('/api/')) { try { return await apiRun(request, env, site, ctx); } catch { return json(500, { error: 'the command could not finish.' }); } }
+    if (site.pathname === '/mcp') { try { return await mcp(request, env, site, ctx); } catch { return json(500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'the server could not finish this request.' } }); } }
     if (site.pathname === '/agent' || site.pathname === '/embed') return hostedPage(request, env, site, site.pathname === '/embed');
     const agentPage = await mobian(request, env, site);
     if (agentPage) return agentPage;
