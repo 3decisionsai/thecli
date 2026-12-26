@@ -8,7 +8,7 @@ let boot = null;
 const jobs = {};
 const send = m => parent.postMessage(Object.assign({ box: 1 }, m), '*');
 const q = s => /^[\w@%+=:,./-]+$/.test(s) ? s : "'" + String(s).replace(/'/g, "'\\''") + "'";
-const container = () => boot || (boot = import('./almostnode.js').then(m => m.createContainer()));
+const container = () => boot || (boot = import('./almostnode.js?v=2').then(m => m.createContainer()));
 
 async function npx(c, args, opt) {
   let i = 0;

@@ -10,6 +10,12 @@ almostnode.js in this folder is a single-file bundle of the open source Node.js 
 where entry.js is:  export { createContainer } from 'almostnode';
 and zlib-shim.js maps gunzipSync, gzipSync and constants to pako.
 
+After bundling, use Node 24 to run `node scripts/patch-almostnode.mjs` from the repository root.
+The local changes handle optional dependencies, npm aliases and package names
+ending in a slash. compat.mjs also adapts Buffer, EventEmitter,
+util.styleText and module lookup.
+The upstream version and licenses are unchanged.
+
 Packages in the bundle and their licenses:
 
   almostnode 0.2.14  MIT

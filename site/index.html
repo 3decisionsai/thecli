@@ -1314,7 +1314,7 @@ C('x tweet',GX,'Read a post or a profile on X.',async(a,x)=>{const s=(a[0]||'').
 const PATHN=location.pathname.replace(/\/+$/,''),GB='node box';
 let BOX=null;
 function boxReset(){const b=BOX;if(!b)return;BOX=null;clearTimeout(b.t);for(const k of Object.keys(b.jobs))b.jobs[k].done({code:130});b.f.remove()}
-function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=3';
+function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=4';
   const b={f,n:0,jobs:{}};b.ready=new Promise((res,rej)=>{b.res=res;b.t=setTimeout(()=>{rej(new Error('the Node box did not start.'));if(BOX===b)boxReset()},40000)});b.ready.catch(()=>{});BOX=b;D.body.append(f);return b.ready}
 W.addEventListener('message',e=>{const b=BOX;if(!b||e.source!==b.f.contentWindow||!e.data||e.data.box!==1)return;const d=e.data;if(d.ready){clearTimeout(b.t);b.res();return}const j=b.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete b.jobs[d.id];j.done(d)}});
 const ansi=s=>String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').replace(/\r(?!\n)/g,'\n');
