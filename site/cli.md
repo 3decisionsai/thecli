@@ -53,6 +53,9 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `df` - Storage summary.
 - `upload` - Put a file from this device into Linux.
 - `download <file>` - Save a file from Linux to this device.
+- `xcp <linux|python|node|cli>:<file> <linux|python|node>:[file]` - Copy a file between Linux, the Python box and the Node box.
+- `copyto <python|node> <file>` - Copy a Linux file into the Python box or the Node box.
+- `copyfrom <python|node> <file>` - Copy a file from the Python box or the Node box into Linux.
 
 ## text filters
 
@@ -185,8 +188,9 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 ## system views
 
 - `machine [cli|linux|mac|windows|vm|node]` - Switch the terminal between machine profiles.
+- `colour [on|off]` - Show the colours programs print in Linux, or keep the grays.
 - `vm <command>   example: vm 'uname -a; ls /'` - Run a command in the real Linux machine.
-- `linux [full|save|forget|off|command]` - Turn on a real Linux in this tab. exit turns it off.
+- `linux [full|big|save|saves|load|forget|autosave|off|command]` - Turn on a real Linux in this tab. exit turns it off.
 - `tab [new|1|2|3|close]` - Open or switch a Linux tab. Each tab is its own shell.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.

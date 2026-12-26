@@ -18,4 +18,8 @@ The files in this folder are Alpine Linux 3.21 for 32-bit x86, prepared for the 
       so the machine is ready without a boot. It holds no data other than the booted system.
 
   Changes made by thecli.ai: /etc/inittab (serial console login), /etc/hostname, /etc/motd,
-  /etc/apk/repositories (http addresses), and /etc/profile.d/thecli.sh (wget and curl helpers).
+  /etc/apk/repositories (http addresses), /etc/profile.d/thecli.sh (wget and curl helpers),
+  /etc/thecli.rc (prompt and pager for each shell) and /etc/gitconfig (https addresses rewritten to http).
+
+  state512.bin.zst
+      The same snapshot taken with 512 MB of memory, for `linux big`.

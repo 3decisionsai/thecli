@@ -15,6 +15,7 @@
 - A real Linux in the browser: https://thecli.ai/linux, or the `linux` command on the main page, boots an actual Linux (kernel 6.8, BusyBox, Lua) in a sandboxed emulator inside the tab. Real shell commands run there, isolated from the device. Web requests work there (`curl example.com`, `wget https://example.com`), through a rate-limited relay.
 - Node in the browser: real `npm install <name>`, `npx <package>` and `node -e "<code>"` run in a sandboxed Node box inside the tab. Nothing is installed on the device. `npx brandfacts <brand or domain>` is built in.
 - A full Linux with a package manager: `linux full` starts Alpine Linux with `apk add <name>` (python3, git, gcc), `vi`, `nano` and `top` on a full screen, and `linux save` to keep the machine in the browser.
+- More in Linux: `tab new` opens another shell, `upload` and `download <file>` move files to and from the device, `linux save` keeps the machine in the browser, `git clone` works after `apk add git`, and `copyto python <file>` hands a file to Python.
 - Python in the browser: `python` opens a real Python prompt in a sandboxed frame inside the tab. `python -c "print(6*7)"` runs one line and `pip install <name>` loads pure Python packages from PyPI, and `pip install pandas` loads numpy and pandas.
 - The classic terminal without the Node box: https://thecli.ai/v1
 

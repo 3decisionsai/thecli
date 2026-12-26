@@ -37,7 +37,7 @@ export class Limiter extends DurableObject {
 
 const PER_CONNECTION = 30;          // relay requests a minute for one connection
 const PER_MINUTE_TOTAL = 900;       // relay requests a minute for the whole site
-const MAX_REQUEST = 64 * 1024;      // bytes accepted from the page
+const MAX_REQUEST = 1024 * 1024;      // bytes accepted from the page
 const MAX_RESPONSE = 1024 * 1024;   // bytes read from the target
 const MAX_RAW = 48 * 1024 * 1024;   // bytes passed through when the caller asks for the bytes as they are (the Linux machine)
 const RAW_TIMEOUT_MS = 120000;
@@ -67,6 +67,9 @@ function checkTarget(raw, self) {
   return u;
 }
 
+/* A binary request body arrives as base64 text and is sent on as the same bytes. */
+function bytes64(t) { try { const b = atob(t); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; } catch { return undefined; } }
+
 async function relay(request, env, site) {
   if (request.method !== 'POST') return reply(405, 'the relay takes requests from the terminal page.', { allow: 'POST' });
   const fetchSite = request.headers.get('sec-fetch-site');
@@ -79,11 +82,11 @@ async function relay(request, env, site) {
     if (verdict === 'limit') return reply(429, 'too many requests from this connection. Wait one minute.', { 'retry-after': '60' });
     if (verdict === 'busy') return reply(429, 'the relay is busy. Try again in a minute.', { 'retry-after': '60' });
   }
-  if (Number(request.headers.get('content-length') || 0) > MAX_REQUEST) return reply(413, 'the request is larger than 64 KB.');
+  if (Number(request.headers.get('content-length') || 0) > MAX_REQUEST) return reply(413, 'the request is larger than 1 MB.');
   let q;
   try {
     const text = await request.text();
-    if (text.length > MAX_REQUEST) return reply(413, 'the request is larger than 64 KB.');
+    if (text.length > MAX_REQUEST) return reply(413, 'the request is larger than 1 MB.');
     q = JSON.parse(text);
   } catch { return reply(400, 'the request could not be read.'); }
 
@@ -107,7 +110,7 @@ async function relay(request, env, site) {
     upstream = await fetch(target.href, {
       method,
       headers,
-      body: method === 'POST' && typeof q.body === 'string' ? q.body : undefined,
+      body: method !== 'POST' ? undefined : typeof q.body64 === 'string' ? bytes64(q.body64) : typeof q.body === 'string' ? q.body : undefined,
       redirect: 'manual',
       signal: AbortSignal.timeout(q.raw === true ? RAW_TIMEOUT_MS : TIMEOUT_MS),
     });

@@ -39,6 +39,8 @@ self.onmessage = async e => {
   cur = d.id;
   try {
     if (!py) await boot();
+    if (d.op === 'fsput') { py.FS.writeFile(String(d.path), new Uint8Array(d.buf)); postMessage({ id: d.id, done: 1, code: 0 }); return; }
+    if (d.op === 'fsget') { const b = py.FS.readFile(String(d.path)); const copy = b.slice().buffer; postMessage({ id: d.id, done: 1, code: 0, buf: copy }, [copy]); return; }
     if (d.op === 'pip') {
       await py.loadPackage('micropip', { messageCallback() {}, errorCallback() {} });
       const micropip = py.pyimport('micropip');

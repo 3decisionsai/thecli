@@ -46,6 +46,15 @@ addEventListener('message', async e => {
   if (e.source !== parent || !e.data || e.data.box !== 1) return;
   const { id, op } = e.data;
   if (op === 'abort') { if (jobs[id]) jobs[id].abort(); return; }
+  /* Files move in and out of the box as bytes, for the terminal's xcp command. */
+  if (op === 'fsput' || op === 'fsget') {
+    try {
+      const c = await container(), p = String(e.data.path || '');
+      if (op === 'fsput') { const dir = p.replace(/\/[^/]*$/, ''); if (dir && !c.vfs.existsSync(dir)) c.vfs.mkdirSync(dir, { recursive: true }); c.vfs.writeFileSync(p, new Uint8Array(e.data.buf)); send({ id, done: 1, code: 0 }); }
+      else { const b = c.vfs.readFileSync(p); const u = typeof b === 'string' ? new TextEncoder().encode(b) : new Uint8Array(b); const copy = u.slice().buffer; parent.postMessage({ box: 1, id, done: 1, code: 0, buf: copy }, '*', [copy]); }
+    } catch (err) { send({ id, done: 1, code: 1, stdout: '', stderr: String(err && err.message || err) + '\n' }); }
+    return;
+  }
   if (op !== 'run' && op !== 'sh') return;
   const ac = new AbortController();
   jobs[id] = ac;

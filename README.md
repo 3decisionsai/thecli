@@ -87,6 +87,26 @@ How it is built, and why it is safe:
 - Packages arrive through the same relay as other web requests, as plain `http://` addresses upgraded to HTTPS on the way out, up to 48 MB each. Programs that open their own HTTPS connections (`git clone https://...`, `pip install`) stay offline.
 - `site/vm/full/NOTICE.txt` says how the image was built and lists the licenses.
 
+### Saving
+
+`linux save` keeps the machine that is on, small or full, in the browser's own storage; `linux save <name>` keeps a named copy. `linux saves` lists them, `linux load <name>` opens one and `linux forget [name]` deletes one. `linux` and `linux full` open the copy named `main` when there is one. `linux autosave on` saves when you type `exit` or `linux off`. Nothing is sent to a server.
+
+### The big machine
+
+`linux big` is the full Linux with 512 MB of memory, for a desktop. It starts from its own snapshot (`site/vm/full/state512.bin.zst`).
+
+### Git and HTTPS addresses
+
+Web requests leave the machine as plain HTTP and the relay upgrades them to HTTPS, so the machine's own HTTPS connections stay offline. The full Linux is set up so the common tools work anyway: `wget` and `curl` take `https://` addresses, and `/etc/gitconfig` rewrites `https://` to `http://`, so `git clone https://github.com/...` works after `apk add git`. Request bodies travel as bytes. `pip install` inside Linux stays offline; use `apk add py3-<name>`, or the `pip` of the Python box.
+
+### Colour
+
+Programs' colour codes are drawn in the page's grays by default: bold is bright, dim is muted. `colour on` shows the real colours and tells programs the screen takes them; `colour off` goes back.
+
+### One file, any sandbox
+
+`xcp <place>:<file> <place>:[file]` copies a file between `linux`, `python` (the Python box), `node` (the Node box) and `cli` (the sample files, as a source). `copyto python data.csv` and `copyfrom python out.txt` are the short forms from and to Linux. While Linux is on, `python script.py` copies the script from Linux into the Python box and runs it there.
+
 ### Tabs and background jobs
 
 `tab new` opens a second shell in the same Linux, with its own folder, variables and screen of output; `tab 1`, `tab 2` and `tab 3` switch, and `exit` closes an extra tab. Each tab is a real shell on its own serial port of the machine. A command still running when you leave a tab keeps running there, and its tab is marked with a star. A command ended with `&` runs in the background and its output is shown when it arrives. Ctrl+Z pauses the running program; `fg`, `bg` and `jobs` work as usual. A command typed at the prompt runs until it ends or is stopped with Ctrl+C.
@@ -161,6 +181,9 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `df` - Storage summary.
 - `upload` - Put a file from this device into Linux.
 - `download <file>` - Save a file from Linux to this device.
+- `xcp <linux|python|node|cli>:<file> <linux|python|node>:[file]` - Copy a file between Linux, the Python box and the Node box.
+- `copyto <python|node> <file>` - Copy a Linux file into the Python box or the Node box.
+- `copyfrom <python|node> <file>` - Copy a file from the Python box or the Node box into Linux.
 
 ### text filters
 
@@ -293,12 +316,13 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 ### system views
 
 - `machine [cli|linux|mac|windows|vm|node]` - Switch the terminal between machine profiles.
+- `colour [on|off]` - Show the colours programs print in Linux, or keep the grays.
 - `vm <command>   example: vm 'uname -a; ls /'` - Run a command in the real Linux machine.
+- `linux [full|big|save|saves|load|forget|autosave|off|command]` - Turn on a real Linux in this tab. exit turns it off.
+- `tab [new|1|2|3|close]` - Open or switch a Linux tab. Each tab is its own shell.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.
 - `neofetch` - A summary of this browser and device.
-- `linux [full|save|forget|off|command]` - Turn on a real Linux in this tab. exit turns it off.
-- `tab [new|1|2|3|close]` - Open or switch a Linux tab. Each tab is its own shell.
 
 ### screen effects
 
@@ -339,6 +363,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 These print "These sample files stay fixed. Type linux for a real shell where this runs.":
 
 `rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
+
 ## Run it locally
 
 No install is needed for the page itself.

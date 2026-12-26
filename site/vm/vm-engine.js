@@ -9,7 +9,11 @@ import { V86 } from './libv86.mjs';
 const send = m => parent.postMessage(Object.assign({ vm: 1 }, m), '*');
 const MARK = '<<thecli>>';
 /* ?full=1 starts the full machine: Alpine Linux with a package manager, restored from a snapshot. */
-const FULL = new URLSearchParams(location.search).has('full');
+const QS = new URLSearchParams(location.search);
+const FULL = QS.has('full');
+/* ?mem=512 is the bigger full machine, for a desktop. */
+const MEM = QS.get('mem') === '512' ? 512 : 256;
+let RESTORED = false;
 let emu = null, started = 0;
 const enc = new TextEncoder();
 /* Three shells, one per serial port: the first is the main terminal, the others are extra tabs. */
@@ -17,7 +21,7 @@ const CH = [0, 1, 2].map(n => ({ n, buf: '', ready: false, job: null, raw: false
 const tx = (c, text) => emu.serial_send_bytes(c.n, enc.encode(String(text)));
 /* Each shell reads this file when it starts. It turns echo off, sets the prompt the page looks for, and adds the web helpers:
    the machine's wget speaks plain http, and the relay upgrades every request to https on the way out. */
-const RC64 = 'c3R0eSAtZWNobyAyPi9kZXYvbnVsbApQUzE9Jzw8dGhlY2xpPj4nCmV4cG9ydCBURVJNPWR1bWIKd2dldCgpeyBsb2NhbCBhIG49JCM7IHdoaWxlIFsgJG4gLWd0IDAgXTsgZG8gYT0kMTsgc2hpZnQ7IGNhc2UgJGEgaW4gaHR0cHM6Ly8qKSBhPWh0dHA6Ly8ke2EjaHR0cHM6Ly99OzsgZXNhYzsgc2V0IC0tICIkQCIgIiRhIjsgbj0kKChuLTEpKTsgZG9uZTsgY29tbWFuZCB3Z2V0ICIkQCI7IH0KY3VybCgpeyBsb2NhbCBhIHU9OyBmb3IgYSBpbiAiJEAiOyBkbyBjYXNlICRhIGluIC0qKSA7OyAqKSB1PSRhOzsgZXNhYzsgZG9uZTsgWyAtbiAiJHUiIF0gfHwgeyBlY2hvICd1c2FnZTogY3VybCA8YWRkcmVzcz4nOyByZXR1cm4gMjsgfTsgY2FzZSAkdSBpbiAqOi8vKikgOzsgKikgdT1odHRwOi8vJHU7OyBlc2FjOyB3Z2V0IC1xTy0gIiR1IjsgfQo=';
+const RC64 = 'c3R0eSAtZWNobyAyPi9kZXYvbnVsbApQUzE9Jzw8dGhlY2xpPj4nCmV4cG9ydCBURVJNPWR1bWIgUEFHRVI9Y2F0IEdJVF9QQUdFUj1jYXQKd2dldCgpeyBsb2NhbCBhIG49JCM7IHdoaWxlIFsgJG4gLWd0IDAgXTsgZG8gYT0kMTsgc2hpZnQ7IGNhc2UgJGEgaW4gaHR0cHM6Ly8qKSBhPWh0dHA6Ly8ke2EjaHR0cHM6Ly99OzsgZXNhYzsgc2V0IC0tICIkQCIgIiRhIjsgbj0kKChuLTEpKTsgZG9uZTsgY29tbWFuZCB3Z2V0ICIkQCI7IH0KY3VybCgpeyBsb2NhbCBhIHU9OyBmb3IgYSBpbiAiJEAiOyBkbyBjYXNlICRhIGluIC0qKSA7OyAqKSB1PSRhOzsgZXNhYzsgZG9uZTsgWyAtbiAiJHUiIF0gfHwgeyBlY2hvICd1c2FnZTogY3VybCA8YWRkcmVzcz4nOyByZXR1cm4gMjsgfTsgY2FzZSAkdSBpbiAqOi8vKikgOzsgKikgdT1odHRwOi8vJHU7OyBlc2FjOyB3Z2V0IC1xTy0gIiR1IjsgfQo=';
 const SPAWN = 'for t in 1 2; do (while :; do ENV=$R setsid sh -c "exec sh </dev/ttyS$t >/dev/ttyS$t 2>&1"; sleep 1; done) >/dev/null 2>&1 & done';
 
 /* Send what is waiting, except a tail that could be the start of the prompt mark. */
@@ -42,13 +46,14 @@ function flushBg(c) {
 function onChar(c, ch) {
   c.buf += ch;
   if (!c.ready) {
-    if (c.n > 0 || FULL) {
-      if ((c.n > 0 || started) && c.buf.endsWith(MARK)) { c.ready = true; c.buf = ''; send(c.n ? { chready: c.n } : { ready: 1 }); if (!c.n) setTimeout(poke, 200); }
+    if (c.n > 0 || FULL || RESTORED) {
+      /* The console can print a late kernel message after the prompt, so the mark is looked for anywhere, not only at the end. */
+      if ((c.n > 0 || started) && c.buf.includes(MARK)) { c.ready = true; c.buf = ''; send(c.n ? { chready: c.n } : { ready: 1 }); if (!c.n) setTimeout(poke, 200); }
       else if (c.buf.length > 8000) c.buf = c.buf.slice(-200);
       return;
     }
     if (/[%#$] $/.test(c.buf) && !started) { started = 1; tx(c, "R=/tmp/.rc; echo " + RC64 + " | base64 -d > $R; . $R; cd /root 2>/dev/null; (ifconfig eth0 up && udhcpc -i eth0 -n -q -t 3 -T 1) >/dev/null 2>&1; " + SPAWN + "; echo\n"); c.buf = ''; }
-    else if (started && /\n[^\n]*<<thecli>>$/.test(c.buf)) { c.ready = true; c.buf = ''; send({ ready: 1 }); setTimeout(poke, 200); }
+    else if (started && c.buf.includes(MARK)) { c.ready = true; c.buf = ''; send({ ready: 1 }); setTimeout(poke, 200); }
     return;
   }
   if (!c.job) { if (c.buf.length > 20000) c.buf = c.buf.slice(-4000); if (!c.bg) c.bg = setTimeout(() => flushBg(c), 250); return; }
@@ -71,32 +76,36 @@ function netFetch(url, opts) {
     const id = ++rid;
     const headers = {};
     try { new Headers(opts && opts.headers || {}).forEach((v, k) => { headers[k] = v; }); } catch (e) { /* no headers */ }
-    let body = null;
-    if (opts && opts.body) { try { body = typeof opts.body === 'string' ? opts.body : new TextDecoder().decode(opts.body); } catch (e) { body = null; } }
+    /* A request body travels as bytes, so a compressed or binary upload arrives unchanged. */
+    let body = null, bodyBuf = null;
+    if (opts && opts.body) { try { if (typeof opts.body === 'string') body = opts.body; else { const u = opts.body instanceof ArrayBuffer ? new Uint8Array(opts.body) : new Uint8Array(opts.body.buffer, opts.body.byteOffset, opts.body.byteLength); bodyBuf = u.slice().buffer; } } catch (e) { body = null; } }
     const timer = setTimeout(() => { delete pending[id]; resolve(new Response('The request took longer than 30 seconds.\n', { status: 504, statusText: 'Timeout' })); }, 30000);
     pending[id] = r => { clearTimeout(timer); resolve(new Response(r.status === 204 || r.status === 304 ? null : r.buf, { status: r.status >= 200 && r.status < 600 ? r.status : 502, headers: r.headers || {} })); };
-    send({ net: 1, rid: id, url: String(url), method: String(opts && opts.method || 'GET').toUpperCase(), headers, body });
+    const msg = { vm: 1, net: 1, rid: id, url: String(url), method: String(opts && opts.method || 'GET').toUpperCase(), headers, body, bodyBuf };
+    parent.postMessage(msg, '*', bodyBuf ? [bodyBuf] : []);
   });
 }
 
 function boot(state) {
+  RESTORED = !!state;
+  /* A restored machine reloads or restarts its network card, so the card and this page agree again. */
+  const wake = () => { if (started) return; started = 1; setTimeout(() => tx(CH[0], 'hwclock -s 2>/dev/null; (rmmod ne2k-pci; modprobe ne2k-pci; ifconfig eth0 down; ifconfig eth0 up; udhcpc -i eth0 -n -q -t 5 -T 1) >/dev/null 2>&1\n'), 300); };
   const u = p => new URL(p, import.meta.url).href;
   if (FULL) {
     emu = new V86({
       wasm_path: u('./v86.wasm'),
-      memory_size: 256 * 1024 * 1024,
+      memory_size: MEM * 1024 * 1024,
       vga_memory_size: 2 * 1024 * 1024,
       bios: { url: u('./seabios.bin') },
       vga_bios: { url: u('./vgabios.bin') },
       filesystem: { baseurl: u('./full/flat/'), basefs: u('./full/fs.json') },
-      initial_state: state ? { buffer: state } : { url: u('./full/state.bin.zst') },
+      initial_state: state ? { buffer: state } : { url: u(MEM === 512 ? './full/state512.bin.zst' : './full/state.bin.zst') },
       net_device: { type: 'ne2k', relay_url: 'fetch' },
       uart1: true, uart2: true,
       autostart: true,
       disable_keyboard: true, disable_mouse: true, disable_speaker: true,
     });
-    /* A restored machine reloads its network card, so the card and this page agree again. */
-    emu.add_listener('emulator-started', () => { if (started) return; started = 1; setTimeout(() => tx(CH[0], 'hwclock -s 2>/dev/null; (rmmod ne2k-pci; modprobe ne2k-pci; ifconfig eth0 up; udhcpc -i eth0 -n -q -t 5 -T 1) >/dev/null 2>&1\n'), 300); });
+    emu.add_listener('emulator-started', wake);
   } else emu = new V86({
     wasm_path: new URL('./v86.wasm', import.meta.url).href,
     memory_size: 64 * 1024 * 1024,
@@ -104,12 +113,14 @@ function boot(state) {
     bios: { url: new URL('./seabios.bin', import.meta.url).href },
     vga_bios: { url: new URL('./vgabios.bin', import.meta.url).href },
     bzimage: { url: new URL('./linux.bin', import.meta.url).href },
+    initial_state: state ? { buffer: state } : undefined,
     cmdline: 'tsc=reliable mitigations=off random.trust_cpu=on console=ttyS0',
     net_device: { type: 'ne2k', relay_url: 'fetch' },
     uart1: true, uart2: true,
     autostart: true,
     disable_keyboard: true, disable_mouse: true, disable_speaker: true,
   });
+  if (!FULL && RESTORED) emu.add_listener('emulator-started', wake);
   const hook = () => { const na = emu.network_adapter; if (!na) return setTimeout(hook, 200); na.fetch = netFetch; };
   hook();
   for (const c of CH) emu.add_listener('serial' + c.n + '-output-byte', b => { c.one[0] = b; const ch = c.dec.decode(c.one, { stream: true }); if (ch) onChar(c, ch); });
