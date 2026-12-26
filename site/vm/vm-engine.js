@@ -23,6 +23,16 @@ function flushRaw() {
   if (out) send({ id: job, out });
 }
 
+function flushPart() {
+  flushT = 0;
+  if (!job) return;
+  let keep = 0;
+  for (let n = Math.min(MARK.length - 1, buf.length); n > 0; n--) if (MARK.startsWith(buf.slice(-n))) { keep = n; break; }
+  const out = buf.slice(0, buf.length - keep);
+  buf = buf.slice(buf.length - keep);
+  if (out) send({ id: job, out });
+}
+
 function onChar(ch) {
   buf += ch;
   if (!ready) {
@@ -36,8 +46,10 @@ function onChar(ch) {
   if (!job) { if (buf.length > 4000) buf = buf.slice(-2000); return; }
   const i = buf.indexOf(MARK);
   if (i < 0 && rawJob) { if (!flushT) flushT = setTimeout(flushRaw, 12); return; }
-  if (i >= 0) { const out = buf.slice(0, i); buf = buf.slice(i + MARK.length); if (out) send({ id: job, out }); const id = job; job = null; rawJob = false; send({ id, done: 1 }); }
-  else if (buf.length > MARK.length && (ch === '\n' || buf.length > 512)) { const keep = buf.length - MARK.length; send({ id: job, out: buf.slice(0, keep) }); buf = buf.slice(keep); }
+  if (i >= 0) { const out = buf.slice(0, i); buf = buf.slice(i + MARK.length); if (out) send({ id: job, out }); if (flushT) { clearTimeout(flushT); flushT = 0; } const id = job; job = null; rawJob = false; send({ id, done: 1 }); }
+  else if (buf.length > MARK.length && (ch === '\n' || buf.length > 512)) { if (flushT) { clearTimeout(flushT); flushT = 0; } const keep = buf.length - MARK.length; send({ id: job, out: buf.slice(0, keep) }); buf = buf.slice(keep); flushT = setTimeout(flushPart, 80); }
+  /* A prompt such as ">>> " ends without a new line: send what is waiting after a short pause. */
+  else if (!flushT) flushT = setTimeout(flushPart, 80);
 }
 
 /* Web requests from the machine leave through the terminal page, which sends them over the site's rate-limited relay. */

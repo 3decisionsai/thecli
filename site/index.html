@@ -248,7 +248,10 @@ async function exec(line,{echo=true,addr=true}={}){
 function redraw(){const v=inp.value,f=D.activeElement===inp;const p=f?(inp.selectionStart??v.length):v.length;
   ty.textContent=v.slice(0,p);cur.textContent=v[p]||'\u00a0';ty2.textContent=v.slice(p+1);pl.classList.toggle('idle',!f)}
 function setVal(v,pos){inp.value=v.slice(0,MAXIN);const p=pos==null?inp.value.length:pos;try{inp.setSelectionRange(p,p)}catch(e){}redraw()}
-function enter(){const v=inp.value;if(!S.reader&&!v.trim()&&(S.live||S.busy))return;setVal('');
+function enter(){const v=inp.value;
+  /* While a program runs in Linux, a typed line is that program's input. */
+  if(S.vmIn&&!S.reader){setVal('');S.vmIn(v+'\n',v);return}
+  if(!S.reader&&!v.trim()&&(S.live||S.busy))return;setVal('');
   if(S.reader){const raw=S.raw&&S.raw.clean===v?S.raw.raw:v;S.raw=null;if(S.blk){echoLine(S.blk,S.ps,mask(v));follow(S.blk)}const r=S.reader;r(raw);return}
   submit(v)}
 function ctrlC(){const v=inp.value;if(S.live||S.reader||S.busy)interrupt();else{const b=el('div','blk');echoLine(b,S.ps,v+'^C');out.append(b);follow(b)}setVal('')}
@@ -302,6 +305,7 @@ inp.addEventListener('keydown',e=>{const k=e.key,L=S.live;
     if(l==='c'){if(String(W.getSelection()))return;e.preventDefault();ctrlC();return}
     if(l==='l'){e.preventDefault();clearScreen();return}
     if(l==='u'){e.preventDefault();setVal('');return}
+    if(l==='d'&&S.vmIn&&!inp.value){e.preventDefault();S.vmIn('\x04','^D');return}
     return}
   if(e.metaKey||e.isComposing)return;
   if(L&&L.onKey&&!S.reader&&!inp.value&&L.onKey(k,e)){e.preventDefault();return}
@@ -403,7 +407,7 @@ C('help','start','List every command.',(a,x)=>{
   x.print('');},{u:'help [command]'});
 C('man','start','Explain one command.',(a,x)=>{if(!a[0])return usage(x);const c=CM[a[0]];if(!c)return x.err('man: no entry for '+a[0]);
   x.head(c.name);x.print(c.desc);if(c.u)x.print('usage: '+c.u);if(c.names.length>1)x.print('also: '+c.names.slice(1).join(', '))},{u:'man <command>'});
-C('about','start','What this site is.',(a,x)=>{x.head('thecli.ai');x.print('A free, open source terminal that runs in your browser tab.');x.print('A real Linux, Node and Python each run in a sandbox inside this tab. Make files, install packages, delete them.');x.print('All of it lives in this tab\'s memory. linux save keeps the full Linux in this browser. Your device stays as it is.');x.print('Free for everyone: open to all, with zero ads, zero cookies and zero tracking.');x.link(REPO,REPO,'source: ');x.print('license: MIT')});
+C('about','start','What this site is.',(a,x)=>{x.head('thecli.ai');x.print('A free, open source terminal that runs in your browser tab.');x.print('A real Linux, Node and Python each run in a sandbox inside this tab. Make files, install packages, delete them.');x.print('All of it lives in this tab\'s memory and is gone when the tab closes. Your device stays as it is.');x.print('Free for everyone: open to all, with zero ads, zero cookies and zero tracking.');x.link(REPO,REPO,'source: ');x.print('license: MIT')});
 C('source','start','Repository link and license.',(a,x)=>{x.link(REPO,REPO);x.print('license: MIT')});
 C('theme','start','Switch between dark and light.',(a,x)=>{const t=a[0]||(theme()==='dark'?'light':'dark');if(!['dark','light'].includes(t))return usage(x);setTheme(t);x.print('theme: '+t)},{u:'theme [dark|light]'});
 C('clear cls','start','Clear the screen.',()=>{setTimeout(clearScreen,0)});
@@ -1282,7 +1286,7 @@ function idb(op,key,val){return new Promise((res,rej)=>{let r;try{r=indexedDB.op
   r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
     tx.oncomplete=()=>{db.close();res(q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}})}
 async function vmUp(x,full){if(VM&&full!=null&&!!VM.full!==!!full)vmReset();if(VM&&VM.ok)return 0;let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
-  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=6'+(full?'&full=1':'');const v={f,n:0,jobs:{},ok:false,full:!!full,last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
+  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=7'+(full?'&full=1':'');const v={f,n:0,jobs:{},ok:false,full:!!full,last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
     v.ready=new Promise((res,rej)=>{v.res=res;v.rej=rej});v.ready.catch(()=>{});v.alive=()=>{clearTimeout(v.t);if(!v.ok)v.t=setTimeout(()=>v.rej(new Error('the Linux machine stopped loading. Check the connection and run: linux')),90000)};v.alive();VM=v;D.body.append(f)}
   const v=VM;v.note=t=>{if(st)st.textContent=t};
   try{await Promise.race([v.ready,new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}
@@ -1290,8 +1294,10 @@ async function vmUp(x,full){if(VM&&full!=null&&!!VM.full!==!!full)vmReset();if(V
   if(st)st.remove();return 0}
 async function vmRun(x,line){if(await vmUp(x))return 1;const v=VM,id=++v.n,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*')}catch(e){}};let text='',live=null;
   const out=s=>{if(text.length>MAXTEXT)return;text+=ansi(String(s).replace(/\r\n/g,'\n').replace(/\r/g,''));if(x.tty){if(!live){live=el('div','o');x.blk.append(live)}live.textContent=text.replace(/\n$/,'');follow(x.blk)}};
+  /* The machine's console does not echo, so the page shows what was typed. */
+  const feed=(t,shown)=>{out(shown+'\n');post({op:'key',text:t})};
   const res=await new Promise(done=>{const tm=setTimeout(()=>{post({op:'key',text:'\x03'});setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];done({timeout:1})}},1500)},v.full?900000:120000);
-    v.jobs[id]={out,done:d=>{clearTimeout(tm);done(d)}};
+    v.jobs[id]={out,done:d=>{clearTimeout(tm);if(S.vmIn===feed)S.vmIn=null;done(d)}};if(x.tty)S.vmIn=feed;
     x.signal.addEventListener('abort',()=>{if(!v.jobs[id])return;post({op:'key',text:'\x03'});setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];clearTimeout(tm);done({code:130})}},1500)},{once:true});
     post({op:'run',id,line:String(line).slice(0,MAXIN)})});
   if(text)x.buf.push(text.replace(/\n+$/,''));

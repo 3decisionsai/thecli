@@ -4,7 +4,7 @@ A free, open source web terminal. Live at https://thecli.ai
 
 It is one page that looks and works like a real terminal. It accepts standard terminal commands, pipes and operators, boots a real Linux, runs Node and Python, and adds network tools, device and sensor views, live data, developer tools and games. It works on a phone and on a desktop.
 
-- **Sandboxed.** A real Linux, a Node box and Python run in sandboxes inside the tab. There you can create, edit and delete files and install packages. All of it lives in the tab's memory, and `linux save` keeps the full Linux in the browser's own storage. Your device stays as it is.
+- **Sandboxed.** A real Linux, a Node box and Python run in sandboxes inside the tab. There you can create, edit and delete files and install packages. All of it lives in the tab's memory and is gone when the tab closes. Your device stays as it is.
 - **Free.** No login, no payment, no ads, no cookies and no tracking.
 - **In your browser.** Every command runs in the browser tab. History lives in the tab only.
 - **Open source.** MIT license.
@@ -74,6 +74,7 @@ How it is built, and why it is safe:
 - It runs on the [v86](https://github.com/copy/v86) emulator (BSD-2-Clause) in a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. Its Content-Security-Policy allows no outside host.
 - Internet: web requests only. A request made inside the machine (`wget -qO- http://example.com`) is handed to the terminal page, which sends it through the same rate-limited relay as `curl`: GET, HEAD and POST, public names only, up to 4 MB, upgraded to HTTPS on the way out. `wget` there takes `http://` and `https://` addresses, and `curl <address>` prints a page. ssh and other ports stay offline, and ping is answered inside the machine.
 - Commands there are real: files can be created and deleted, but only inside the machine's memory. Nothing touches the visitor's device, and it is gone when the tab closes.
+- While a program runs, each line you type is sent to it, so prompts and interpreters work (`read`, `lua`, `python3` after `apk add python3`). Ctrl+D ends input and Ctrl+C stops the program.
 - It is a line mode over the machine's serial console. Programs that redraw the whole screen (vi, top) open in screen mode, below.
 - The files are in `site/vm/`, about 13 MB, loaded only when the machine is first used. `site/vm/NOTICE.txt` lists each file, its license and where it comes from.
 
