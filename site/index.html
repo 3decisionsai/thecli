@@ -65,6 +65,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 #in::selection{background:transparent;color:transparent}
 #sp{height:45vh}
 #gh{color:var(--mu)}
+.js #intro{display:none}#intro{max-width:70ch;line-height:1.5}#intro h1,#intro h2{font-size:1em;margin:1em 0 .3em}#intro ul{margin:0;padding-left:1.2em}#intro a{color:inherit}
 .sb{color:var(--hi);font-weight:600}.sd{color:var(--mu)}.sr{background:var(--fg);color:var(--bg)}
 .scr{margin:0;white-space:pre;overflow:hidden;font:inherit;color:var(--fg)}.scur{background:var(--hi);color:var(--bg)}button.b.on{background:var(--hi);color:var(--bg)}
 @media (pointer:coarse){#term{cursor:pointer;-webkit-tap-highlight-color:transparent}}
@@ -78,6 +79,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 @media (min-width:760px){#term{padding:22px 32px 0}}
 @media (prefers-reduced-motion:reduce){#cur{animation:none}}
 </style>
+<script>document.documentElement.className='js'</script>
 </head>
 <body>
 <div id="term" role="log" aria-live="polite">
@@ -85,7 +87,31 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 <div id="pl"><span class="ps" id="ps">cli $ </span><span id="ty"></span><span id="cur">&nbsp;</span><span id="ty2"></span><span id="gh" aria-hidden="true"></span><input id="in" type="text" maxlength="500" aria-label="Command line" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" inputmode="text"></div>
 <div id="sp"></div>
 </div>
-<noscript>thecli.ai is a terminal that runs in your browser. It needs JavaScript.</noscript>
+<section id="intro">
+<h1>thecli.ai: a free terminal in your browser</h1>
+<p>thecli.ai is a free, open source terminal that runs in a browser tab on a phone or a computer. It needs JavaScript. There is no login. Everything runs sandboxed in the tab.</p>
+<h2>What it runs</h2>
+<ul>
+<li>A shell with more than 170 commands, pipes, variables and <code>&amp;&amp;</code>.</li>
+<li>A real Linux machine: type <code>linux</code>, or <code>linux full</code> for Alpine Linux with apk, vi, top and git.</li>
+<li>Node with npm: <code>npm install</code>, <code>npx</code> and <code>node</code>.</li>
+<li>Python with pip: <code>python</code> and <code>pip install</code>, including numpy, pandas and scipy.</li>
+<li>Network tools: <code>dig</code>, <code>whois</code>, <code>curl</code>, <code>ping</code>, <code>myip</code>, <code>speedtest</code>, <code>scan</code> and <code>mail</code> (SPF and DMARC).</li>
+<li>Live data: <code>weather</code>, <code>flight</code>, <code>stock</code>, <code>crypto</code>, <code>medicine</code>, <code>trials</code>, <code>pubmed</code>, <code>arxiv</code>, <code>wiki</code>, <code>news</code>, <code>holidays</code> and <code>advisory</code>.</li>
+<li>Developer tools: <code>jq</code>, <code>base64</code>, <code>jwt</code>, <code>cron</code>, <code>regex</code>, <code>diff</code>, <code>qr</code> and <code>uuid</code>.</li>
+<li>Games: snake, 2048, tetris, mines and a word game.</li>
+</ul>
+<h2>Links</h2>
+<ul>
+<li><a href="/cli.md">Every command, in Markdown</a></li>
+<li><a href="/llms.txt">Summary for AI assistants</a></li>
+<li><a href="/?run=try">Six things to try with no commands to learn</a></li>
+<li><a href="/x">A blank terminal</a> and <a href="/linux">a terminal that starts Linux</a></li>
+<li>Run a command by link: <code>https://thecli.ai/?run=weather+london</code></li>
+<li><a href="https://github.com/3decisionsai/thecli">Source code on GitHub (MIT License)</a></li>
+<li><a href="/terms">Terms of use</a></li>
+</ul>
+</section>
 <script>
 (()=>{'use strict';
 /* thecli.ai - one page. Every command runs in this browser tab; Linux, Node and Python run in sandboxed frames. */
