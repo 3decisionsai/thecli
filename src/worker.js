@@ -21,25 +21,60 @@ export class Limiter extends DurableObject {
     this.window = 0;
     this.total = 0;
     this.per = new Map();
+    /* The day's counts: one pair for each connection, kept in memory, and one pair for the whole site, kept in storage. */
+    this.day = null;
+    this.perDay = new Map();
+    this.unsaved = 0;
   }
-  check(key, perKey, total) {
+  async today() {
+    const d = new Date().toISOString().slice(0, 10);
+    if (!this.day) this.day = (await this.ctx.storage.get('day')) || { d, n: 0, b: 0, off: false };
+    if (this.day.d !== d) { this.day = { d, n: 0, b: 0, off: false }; this.perDay.clear(); await this.ctx.storage.put('day', this.day); }
+    return this.day;
+  }
+  async save(force) { if (force || ++this.unsaved >= 25) { this.unsaved = 0; await this.ctx.storage.put('day', this.day); } }
+  /* One relay request asks here first. The answers: ok, limit and busy (this minute), mine (this connection's day),
+     and rest (the whole site has reached its day's ceiling, so the relay is off until the next UTC day). */
+  async check(key, perKey, total, lim) {
+    const day = await this.today();
+    if (day.off) return 'rest';
+    if (day.n >= lim.siteReq || day.b >= lim.siteBytes) { day.off = true; await this.save(true); return 'rest'; }
+    const mine = this.perDay.get(key) || { n: 0, b: 0 };
+    if (mine.n >= lim.ipReq || mine.b >= lim.ipBytes) return 'mine';
     const w = Math.floor(Date.now() / 60000);
     if (w !== this.window) { this.window = w; this.total = 0; this.per.clear(); }
     if (this.total >= total) return 'busy';
     const n = this.per.get(key) || 0;
     if (n >= perKey) return 'limit';
     if (!n && this.per.size >= 20000) return 'busy';
+    if (!this.perDay.has(key) && this.perDay.size >= 200000) return 'busy';
     this.per.set(key, n + 1);
     this.total++;
+    mine.n++; this.perDay.set(key, mine);
+    day.n++; await this.save(false);
     return 'ok';
   }
+  /* After a response, the bytes it carried are added to both counts. */
+  async add(key, bytes) {
+    const day = await this.today(), b = Math.max(0, Number(bytes) || 0);
+    const mine = this.perDay.get(key); if (mine) mine.b += b;
+    day.b += b; await this.save(b > 8 * 1024 * 1024);
+  }
+  async status() { const day = await this.today(); return { day: day.d, requests: day.n, bytes: day.b, off: day.off }; }
 }
 
 const PER_CONNECTION = 30;          // relay requests a minute for one connection
 const PER_MINUTE_TOTAL = 900;       // relay requests a minute for the whole site
 const MAX_REQUEST = 1024 * 1024;      // bytes accepted from the page
 const MAX_RESPONSE = 1024 * 1024;   // bytes read from the target
-const MAX_RAW = 48 * 1024 * 1024;   // bytes passed through when the caller asks for the bytes as they are (the Linux machine)
+const MAX_RAW = 48 * 1024 * 1024;   // bytes passed through for a package or source host, as they are (the Linux machine)
+const MAX_RAW_OTHER = 4 * 1024 * 1024; // the same for every other host
+/* Large downloads are for installing software: Alpine packages, source from GitHub, Python and JavaScript packages. */
+const BIG_HOSTS = /(^|\.)(alpinelinux\.org|github\.com|githubusercontent\.com|pythonhosted\.org|pypi\.org|npmjs\.org|esm\.sh)$/;
+/* A day's ceilings, counted in UTC days. One connection: requests and bytes. The whole site: requests and bytes.
+   When the site reaches a ceiling the relay turns itself off until the next day. RELAY = "off" in the Worker's
+   settings turns it off by hand. */
+const DAY = { ipReq: 3000, ipBytes: 300 * 1024 * 1024, siteReq: 40000, siteBytes: 20 * 1024 * 1024 * 1024 };
 const RAW_TIMEOUT_MS = 120000;
 const TIMEOUT_MS = 12000;
 const METHODS = new Set(['GET', 'HEAD', 'POST']);
@@ -70,15 +105,20 @@ function checkTarget(raw, self) {
 /* A binary request body arrives as base64 text and is sent on as the same bytes. */
 function bytes64(t) { try { const b = atob(t); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; } catch { return undefined; } }
 
-async function relay(request, env, site) {
+async function relay(request, env, site, ctx) {
   if (request.method !== 'POST') return reply(405, 'the relay takes requests from the terminal page.', { allow: 'POST' });
   const fetchSite = request.headers.get('sec-fetch-site');
   if (request.headers.get('origin') !== site.origin || (fetchSite && fetchSite !== 'same-origin')) {
     return reply(403, 'the relay takes requests from the terminal page.');
   }
+  if (String(env.RELAY || '').toLowerCase() === 'off') return reply(503, 'the relay is switched off for now.', { 'retry-after': '3600' });
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-  if (env.LIMITER) {
-    const verdict = await env.LIMITER.get(env.LIMITER.idFromName('relay')).check(ip, PER_CONNECTION, PER_MINUTE_TOTAL);
+  const meter = env.LIMITER ? env.LIMITER.get(env.LIMITER.idFromName('relay')) : null;
+  const spent = n => { if (meter && n > 0) ctx.waitUntil(meter.add(ip, n).catch(() => {})); };
+  if (meter) {
+    const verdict = await meter.check(ip, PER_CONNECTION, PER_MINUTE_TOTAL, DAY);
+    if (verdict === 'rest') return reply(503, 'the relay has reached its limit for today. It returns at midnight UTC.', { 'retry-after': '3600' });
+    if (verdict === 'mine') return reply(429, 'this connection has reached its limit for today. It resets at midnight UTC.', { 'retry-after': '3600' });
     if (verdict === 'limit') return reply(429, 'too many requests from this connection. Wait one minute.', { 'retry-after': '60' });
     if (verdict === 'busy') return reply(429, 'the relay is busy. Try again in a minute.', { 'retry-after': '60' });
   }
@@ -130,16 +170,18 @@ async function relay(request, env, site) {
   let body = null;
   if (method !== 'HEAD' && upstream.body) {
     const raw = q.raw === true;
-    const limit = raw ? MAX_RAW : MAX_RESPONSE;
+    const rawCap = BIG_HOSTS.test(target.hostname) ? MAX_RAW : MAX_RAW_OTHER;
+    const limit = raw ? rawCap : MAX_RESPONSE;
     if (raw) {
       /* Bytes pass straight through, counted, and the stream ends at the cap. Nothing is kept. */
       let seen = 0;
       body = upstream.body.pipeThrough(new TransformStream({
         transform(chunk, ctl) {
           seen += chunk.length;
-          if (seen > MAX_RAW) { ctl.enqueue(chunk.subarray(0, chunk.length - (seen - MAX_RAW))); ctl.terminate(); return; }
+          if (seen > rawCap) { ctl.enqueue(chunk.subarray(0, chunk.length - (seen - rawCap))); spent(rawCap); seen = -Infinity; ctl.terminate(); return; }
           ctl.enqueue(chunk);
         },
+        flush() { if (seen > 0) spent(seen); },
       }));
     } else if (type && !TEXTUAL.test(type)) {
       try { await upstream.body.cancel(); } catch { /* already closed */ }
@@ -156,6 +198,7 @@ async function relay(request, env, site) {
         chunks.push(value);
       }
       body = new Blob(chunks);
+      spent(Math.min(total, limit));
     }
   }
   return new Response(body, {
@@ -207,10 +250,10 @@ async function framed(request, env, csp, maxAge) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const site = new URL(request.url);
     if (site.pathname === '/relay') {
-      try { return await relay(request, env, site); } catch { return reply(500, 'the relay could not finish this request.'); }
+      try { return await relay(request, env, site, ctx); } catch { return reply(500, 'the relay could not finish this request.'); }
     }
     if (site.pathname.startsWith('/node/')) return framed(request, env, boxCsp(site.origin), 3600);
     if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);

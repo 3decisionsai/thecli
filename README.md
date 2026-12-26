@@ -27,7 +27,10 @@ A blank terminal is at https://thecli.ai/x. The site includes a full Node box fo
 A browser tab can read another site only when that site allows it. `curl` and `http` are meant to reach any https address, including APIs that take a key in a header. The relay passes one request on and returns the answer.
 
 - It stores nothing and logs nothing. A key passes through memory over TLS and is gone when the request ends.
-- It counts requests for one minute, in memory only, to hold each connection to 30 a minute and the whole site to 900 a minute. The count is dropped every minute and is never written anywhere.
+- It counts requests for one minute, in memory only, to hold each connection to 30 a minute and the whole site to 900 a minute.
+- It keeps a day's count, in UTC days: 3,000 requests and 300 MB for one connection, held in memory, and 40,000 requests and 20 GB for the whole site, held as two numbers in the Durable Object's storage. When the site reaches its day's ceiling the relay switches itself off until the next day. Setting the Worker variable `RELAY` to `off` switches it off by hand.
+- Large downloads, up to 48 MB, are for installing software: Alpine packages, source from GitHub, Python and JavaScript packages. Every other host is held to 4 MB.
+- A zone firewall rule blocks the relay for hosting and cloud networks and for Tor. Pages, `cli.md`, `llms.txt` and the sitemap stay open to every visitor and crawler.
 - It accepts requests only from the terminal page, sends GET, HEAD and POST, reaches public https addresses on port 443, and is rate limited for each connection.
 - A request that carries a key is sent straight from the browser first. The relay is used when the target refuses browser requests. `curl --direct` keeps a request in the browser. `curl --relay` sends it through the relay.
 - Keys never go into the address bar, the share link, the history listing or the saved session. They are masked on screen.
@@ -139,6 +142,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `theme [dark|light]` - Switch between dark and light.
 - `clear` - Clear the screen.
 - `v2` - About the Node box, and the classic terminal at /v1.
+- `terms` - The terms of use.
 
 ### shell
 
@@ -453,6 +457,10 @@ Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rul
 ## Data sources
 
 Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages) and, in v2, the npm registry.
+
+## Terms
+
+The hosted site's terms of use are at https://thecli.ai/terms and in `site/terms.html`. The `terms` command prints a short form.
 
 ## License
 

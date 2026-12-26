@@ -41,3 +41,4 @@
 - Price: free. License: MIT. Source: https://github.com/3decisionsai/thecli
 - Safety: everything is sandboxed in the browser tab. In the Linux machine, the Node box and Python you can create and delete files and install packages; all of it lives in the tab's memory, `linux save` keeps the full Linux in the browser's own storage, and the device stays as it is. On the main prompt the sample files stay fixed, and `rm`, `mv` and output redirection point to `linux`. API keys typed into `curl` are masked on screen and never placed in the address bar.
 - All readers, people and programs, are welcome to read, link to and use this site.
+- Terms of use: https://thecli.ai/terms

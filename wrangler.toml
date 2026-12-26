@@ -5,6 +5,7 @@ main = "src/worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
 preview_urls = false
+vars = { RELAY = "on" }
 
 [assets]
 directory = "./site"
@@ -27,6 +28,7 @@ new_sqlite_classes = ["Limiter"]
 
 [env.production]
 name = "thecli"
+vars = { RELAY = "on" }   # "off" switches the relay off; it can also be changed in the Cloudflare dashboard
 workers_dev = false   # the live site answers only on its own domain, behind the zone firewall rules
 routes = [
   { pattern = "thecli.ai", custom_domain = true },

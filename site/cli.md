@@ -7,6 +7,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `help [command]` - List every command.
 - `man <command>` - Explain one command.
 - `about` - What this site is.
+- `terms` - The terms of use.
 - `source` - Repository link and license.
 - `theme [dark|light]` - Switch between dark and light.
 - `clear` - Clear the screen.
