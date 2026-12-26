@@ -39,7 +39,8 @@ const PER_CONNECTION = 30;          // relay requests a minute for one connectio
 const PER_MINUTE_TOTAL = 900;       // relay requests a minute for the whole site
 const MAX_REQUEST = 64 * 1024;      // bytes accepted from the page
 const MAX_RESPONSE = 1024 * 1024;   // bytes read from the target
-const MAX_RAW = 4 * 1024 * 1024;    // bytes read when the caller asks for the bytes as they are (the Linux machine)
+const MAX_RAW = 48 * 1024 * 1024;   // bytes passed through when the caller asks for the bytes as they are (the Linux machine)
+const RAW_TIMEOUT_MS = 120000;
 const TIMEOUT_MS = 12000;
 const METHODS = new Set(['GET', 'HEAD', 'POST']);
 const BLOCKED_HOST = /(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|corp|test|invalid|example|onion)$/i;
@@ -108,7 +109,7 @@ async function relay(request, env, site) {
       headers,
       body: method === 'POST' && typeof q.body === 'string' ? q.body : undefined,
       redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(q.raw === true ? RAW_TIMEOUT_MS : TIMEOUT_MS),
     });
   } catch (e) {
     return reply(502, e && e.name === 'TimeoutError' ? 'the address took longer than 12 seconds.' : 'the address did not answer.');
@@ -127,7 +128,17 @@ async function relay(request, env, site) {
   if (method !== 'HEAD' && upstream.body) {
     const raw = q.raw === true;
     const limit = raw ? MAX_RAW : MAX_RESPONSE;
-    if (!raw && type && !TEXTUAL.test(type)) {
+    if (raw) {
+      /* Bytes pass straight through, counted, and the stream ends at the cap. Nothing is kept. */
+      let seen = 0;
+      body = upstream.body.pipeThrough(new TransformStream({
+        transform(chunk, ctl) {
+          seen += chunk.length;
+          if (seen > MAX_RAW) { ctl.enqueue(chunk.subarray(0, chunk.length - (seen - MAX_RAW))); ctl.terminate(); return; }
+          ctl.enqueue(chunk);
+        },
+      }));
+    } else if (type && !TEXTUAL.test(type)) {
       try { await upstream.body.cancel(); } catch { /* already closed */ }
       body = '[binary data, ' + (upstream.headers.get('content-length') || 'unknown') + ' bytes, ' + type + ']';
     } else {

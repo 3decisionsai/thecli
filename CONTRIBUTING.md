@@ -49,7 +49,8 @@ A change is ready to merge when it follows the three sets of rules below.
 2. Its Content-Security-Policy names no outside host. Web requests from the machine go to the terminal page as messages, and the page sends them through `/relay` with its limits. Keep it to GET, HEAD and POST.
 3. The page treats everything from the machine as text and prints it with `textContent`.
 4. It loads only when `linux`, `machine vm` or `vm` is run, or the `/linux` address is opened.
-5. When you change a file in `site/vm/`, update `NOTICE.txt` with its version, license and source.
+5. `linux full` and everything under `site/vm/full/` load only when `linux full` is run. What `linux save` keeps stays in the browser's own storage.
+6. When you change a file in `site/vm/`, update `NOTICE.txt` with its version, license and source.
 
 ## Wording rules
 

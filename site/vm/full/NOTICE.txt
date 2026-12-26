@@ -1,0 +1,21 @@
+thecli.ai full Linux: third-party software
+
+The files in this folder are Alpine Linux 3.21 for 32-bit x86, prepared for the v86 emulator.
+
+  flat/*.bin.zst, fs.json
+      The root file system: the Alpine packages alpine-base, openrc, agetty, alpine-conf,
+      linux-virt (kernel 6.12), linux-firmware-none and nano, with their dependencies,
+      installed unchanged from https://dl-cdn.alpinelinux.org/alpine/v3.21/main (x86).
+      Each file is stored once under the start of its SHA-256 and compressed with zstd,
+      using fs2json.py and copy-to-sha256.py from the v86 project.
+      Licenses: the Linux kernel is GPL-2.0-only, BusyBox is GPL-2.0-only, musl is MIT,
+      apk-tools is GPL-2.0-only, OpenRC is BSD-2-Clause, nano is GPL-3.0-or-later.
+      Each package's license and source are listed at https://pkgs.alpinelinux.org/packages
+      Source code for every package: https://git.alpinelinux.org/aports (branch 3.21-stable).
+
+  state.bin.zst
+      A snapshot of that system after it has booted in v86 0.5.509 with 256 MB of memory,
+      so the machine is ready without a boot. It holds no data other than the booted system.
+
+  Changes made by thecli.ai: /etc/inittab (serial console login), /etc/hostname, /etc/motd,
+  /etc/apk/repositories (http addresses), and /etc/profile.d/thecli.sh (wget and curl helpers).

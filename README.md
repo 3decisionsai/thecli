@@ -74,8 +74,21 @@ How it is built, and why it is safe:
 - It runs on the [v86](https://github.com/copy/v86) emulator (BSD-2-Clause) in a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. Its Content-Security-Policy allows no outside host.
 - Internet: web requests only. A request made inside the machine (`wget -qO- http://example.com`) is handed to the terminal page, which sends it through the same rate-limited relay as `curl`: GET, HEAD and POST, public names only, up to 4 MB, upgraded to HTTPS on the way out. `wget` there takes `http://` and `https://` addresses, and `curl <address>` prints a page. ssh and other ports stay offline, and ping is answered inside the machine.
 - Commands there are real: files can be created and deleted, but only inside the machine's memory. Nothing touches the visitor's device, and it is gone when the tab closes.
-- It is a line mode over the machine's serial console. Programs that redraw the whole screen (vi, top) need a full terminal.
+- It is a line mode over the machine's serial console. Programs that redraw the whole screen (vi, top) open in screen mode, below.
 - The files are in `site/vm/`, about 13 MB, loaded only when the machine is first used. `site/vm/NOTICE.txt` lists each file, its license and where it comes from.
+
+### The full Linux: `linux full`
+
+`linux full` is opt-in and larger: Alpine Linux 3.21 (kernel 6.12) with 256 MB of memory and the `apk` package manager. `apk add python3`, `apk add git` and `apk add gcc` install real tools.
+
+- It starts from a snapshot of an already booted machine (`site/vm/full/state.bin.zst`, about 24 MB), so it is ready in seconds. Its files (`site/vm/full/flat/`, about 40 MB in all) are fetched one at a time, only when the machine reads them.
+- `linux save` keeps the whole machine, installs and files included, in this browser's own storage (IndexedDB, under the site's name). `linux full` opens the kept copy next time. `linux forget` deletes it. Nothing is sent to a server.
+- Packages arrive through the same relay as other web requests, as plain `http://` addresses upgraded to HTTPS on the way out, up to 48 MB each. Programs that open their own HTTPS connections (`git clone https://...`, `pip install`) stay offline.
+- `site/vm/full/NOTICE.txt` says how the image was built and lists the licenses.
+
+### Screen mode
+
+`vi`, `nano`, `top`, `less` and `man` open on a full screen in either machine. The page draws the screen from the cursor and erase codes the program sends, and a row of buttons gives Esc, Tab, Ctrl and the arrow keys on a phone.
 
 To add a look-alike machine, add one entry to the `MACH` map in `site/index.html`: a label, a `uname` line and an `alias` map from that system's command names to built-in commands.
 
@@ -269,7 +282,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `ps` - What runs in this tab.
 - `top` - Live tab statistics.
 - `neofetch` - A summary of this browser and device.
-- `linux [command]` - Turn on a real Linux in this tab. exit turns it off.
+- `linux [full|save|forget|off|command]` - Turn on a real Linux in this tab. exit turns it off.
 
 ### screen effects
 
