@@ -235,6 +235,43 @@ const boxCsp = o => `default-src 'none'; script-src 'self' ${o} https://esm.sh '
 const pyCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval' 'unsafe-eval' data: blob:; worker-src data: blob:; connect-src 'self' ${o} https://pypi.org https://files.pythonhosted.org https://cdn.jsdelivr.net/pyodide/; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
 const vmCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' ${o}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
 /*
+ * Mobian agent pages. An AI agent on the list below that reads /, /linux or /terms is served the
+ * machine-readable version of that page from the Mobian gateway, on this site's own address.
+ * People, and agents not on the list, get the site's own page. This is the Cloudflare Worker form of
+ * Mobian's edge function for thecli.ai (agent list v1, 2026-12-26). It fails open: a timeout, an
+ * error or any answer that is not 2xx serves the site's own page.
+ */
+// ---- BEGIN Mobian agent rules: replace as a whole ----
+const AGENT_TOKENS = ["cohere-training-data-crawler", "googleagent-urlcontext", "yandexaccessibilitybot", "rednote-websearch-bot", "google-cloudvertexbot", "google-gemininotebook", "gemini-deep-research", "meta-externalagent", "azureai-searchbot", "google-notebooklm", "google-read-aloud", "aranet-searchbot", "meta-externalads", "claude-searchbot", "yandexadditional", "perplexity-user", "meta-webindexer", "amzn-searchbot", "mistralai-user", "kunatocrawler", "oai-searchbot", "perplexitybot", "duckassistbot", "yandexmetrika", "keenable-user", "kangaroo bot", "tiktokspider", "chatgpt-user", "anthropic-ai", "exasearchbot", "google-agent", "yahoo! slurp", "claude-user", "claude-code", "duckduckbot", "isonai-user", "manus-user", "iaskspider", "hanaleibot", "oai-adsbot", "claude-web", "bytespider", "brightbot", "claudebot", "amazonbot", "cohere-ai", "yandexbot", "linkupbot", "shap-user", "crawl4ai", "petalbot", "qwantbot", "timpibot", "diffbot", "exauser", "shapbot", "ai2bot", "gptbot", "exabot", "youbot", "ccbot"];
+const AGENT_EXACT = [/^Google$/i];
+// ---- END Mobian agent rules ----
+const MOBIAN_ENDPOINT = 'https://thecli.themobianagent.ai';
+const MOBIAN_PATHS = new Set(['/', '/linux', '/linux.html', '/linux/', '/terms', '/terms.html', '/terms/']);
+const MOBIAN_TIMEOUT_MS = 4000;
+async function mobian(request, env, site) {
+  try {
+    if (env.MOBIAN === 'off') return null;
+    if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+    if (!MOBIAN_PATHS.has(site.pathname)) return null;
+    if (request.headers.get('cookie')) return null;
+    const ua = request.headers.get('user-agent') || '', lower = ua.toLowerCase();
+    if (!ua || lower.includes('mobianagentgateway')) return null;
+    if (!AGENT_EXACT.some(re => re.test(ua)) && !AGENT_TOKENS.some(t => lower.includes(t))) return null;
+    const headers = new Headers({ 'user-agent': ua });
+    for (const h of ['accept', 'accept-language', 'signature', 'signature-input', 'signature-agent']) { const v = request.headers.get(h); if (v) headers.set(h, v); }
+    /* The gateway knows this site as thecli.ai; www and test addresses are named the same way. */
+    headers.set('x-mobian-original-host', 'thecli.ai');
+    const ip = request.headers.get('cf-connecting-ip'); if (ip) headers.set('x-forwarded-for', ip);
+    const country = request.cf && request.cf.country; if (country) headers.set('x-mobian-country', String(country));
+    const res = await fetch((env.MOBIAN_ENDPOINT || MOBIAN_ENDPOINT) + site.pathname + site.search, { method: request.method, headers, redirect: 'manual', signal: AbortSignal.timeout(MOBIAN_TIMEOUT_MS) });
+    if (res.status < 200 || res.status >= 300) { try { if (res.body) await res.body.cancel(); } catch { /* closed */ } return null; }
+    const out = new Headers(res.headers);
+    for (const h of ['content-encoding', 'content-length', 'transfer-encoding', 'connection', 'keep-alive', 'set-cookie']) out.delete(h);
+    return new Response(res.body, { status: res.status, headers: out });
+  } catch { return null; }
+}
+
+/*
  * The 64-bit Linux (site/vm64/, page /linux64). QEMU compiled to WebAssembly needs shared memory, which a browser
  * gives only to a page that is cross-origin isolated, so this page and its files carry their own headers.
  * Two files are larger than one static asset may be, so they are stored in parts and joined here.
@@ -300,6 +337,8 @@ export default {
     if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);
     if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
     if (site.pathname === '/linux64' || site.pathname.startsWith('/vm64/')) return vm64(request, env, site);
+    const agentPage = await mobian(request, env, site);
+    if (agentPage) return agentPage;
     return env.ASSETS.fetch(request);
   },
 };

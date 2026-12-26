@@ -17,7 +17,7 @@ A change is ready to merge when it follows the three sets of rules below.
 8. Load nothing until the user runs the command that needs it. The page makes no outside request before the first command.
 9. Use only data sources that answer browser requests with no key. Replace any source that fails that test.
 10. Never put a key, token or password in the address bar, the share link, the history listing or the saved session. Pass text through `mask()` before you draw or keep it.
-11. No login, no payment, no cookies, no tracking, no analytics. Store nothing on a server. History lives in the tab only.
+11. No login, no payment, no cookies, no tracking of people, no analytics on people. Store nothing on a server. History lives in the tab only. (Reads by AI agents on `/`, `/linux` and `/terms` are counted by the Mobian gateway; see `mobian()` in `src/worker.js`.)
 12. Put no key, token or account id in the repository.
 13. curl sends GET, HEAD and POST. Other methods print a one-line message that says so.
 

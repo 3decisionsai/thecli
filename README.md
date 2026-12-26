@@ -7,7 +7,7 @@ A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with
 One HTML page with a shell parser (pipes, `&&`, `;`, quotes, `$VAR`, `$(command)`) and over 160 built-in commands: network tools, developer tools, live data, device sensors and games. Works on a phone and on a desktop.
 
 - **Sandboxed.** Linux, Node and Python each run in a frame with `sandbox="allow-scripts"`. Files and packages live in the tab's memory; `linux save` writes the full Linux to IndexedDB.
-- **Free.** No login, no payment, no cookies and no tracking.
+- **Free.** No login, no payment, no cookies and no tracking of people. AI agents on a list (`AGENT_TOKENS` in `src/worker.js`) that read `/`, `/linux` or `/terms` are served a machine-readable version of the page by the Mobian gateway, which counts those reads. It fails open to the site's own page.
 - **Client side.** Every command runs in the tab. One Worker relays `curl` requests that browsers block (CORS).
 - **Open source.** MIT license.
 
