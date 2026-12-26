@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>thecli.ai - a free web terminal</title>
-<meta name="description" content="A terminal in a browser tab: x86 Linux on the v86 emulator, Node with npm and npx, CPython 3.14 with pip, plus dig, whois, curl and jq. Sandboxed, client side, MIT.">
+<meta name="description" content="A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with pip, and network tools such as dig, whois and curl. Client side, sandboxed, open source.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="thecli.ai - a free web terminal">
-<meta property="og:description" content="A terminal in a browser tab: x86 Linux on the v86 emulator, Node with npm and npx, CPython 3.14 with pip, plus dig, whois, curl and jq. Sandboxed, client side, MIT.">
+<meta property="og:description" content="A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with pip, and network tools such as dig, whois and curl. Client side, sandboxed, open source.">
 <meta property="og:url" content="https://thecli.ai/">
 <meta property="og:image" content="https://thecli.ai/og.png">
 <meta property="og:image:width" content="1200">
@@ -21,7 +21,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="thecli">
 <link rel="canonical" href="https://thecli.ai/">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"thecli.ai","alternateName":"thecli","url":"https://thecli.ai/","description":"A terminal in a browser tab: x86 Linux on the v86 emulator, Node with npm and npx, CPython 3.14 with pip, plus dig, whois, curl and jq. Sandboxed, client side, MIT.","applicationCategory":"DeveloperApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","codeRepository":"https://github.com/3decisionsai/thecli","featureList":["Shell commands with pipes","DNS, WHOIS, curl and ping from the browser","SPF and DMARC check in plain words","Speed test","JWT, cron, regex, JSON, YAML and QR tools","Linux, macOS and Windows machine profiles","A real Linux machine in the tab: create, edit and delete files","npm install, npx and node in a sandboxed Node box","Python 3.14 with pip, numpy and pandas","Sandboxed in the tab: files and packages live in its memory","No login, no cookies, no tracking"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"thecli.ai","alternateName":"thecli","url":"https://thecli.ai/","description":"A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with pip, and network tools such as dig, whois and curl. Client side, sandboxed, open source.","applicationCategory":"DeveloperApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/license/mit","codeRepository":"https://github.com/3decisionsai/thecli","featureList":["Shell commands with pipes","DNS, WHOIS, curl and ping from the browser","SPF and DMARC check in plain words","Speed test","JWT, cron, regex, JSON, YAML and QR tools","Linux, macOS and Windows machine profiles","A real Linux machine in the tab: create, edit and delete files","npm install, npx and node in a sandboxed Node box","Python with pip, numpy and pandas","Sandboxed in the tab: files and packages live in its memory","No login, no cookies, no tracking"]}</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23101010'/%3E%3Cpath d='M7 10l7 6-7 6' stroke='%23fff' stroke-width='3' fill='none'/%3E%3Crect x='16' y='20' width='9' height='3' fill='%23fff'/%3E%3C/svg%3E">
@@ -426,7 +426,7 @@ C('help','start','List every command.',(a,x)=>{
   x.print('');},{u:'help [command]'});
 C('man','start','Explain one command.',(a,x)=>{if(!a[0])return usage(x);const c=CM[a[0]];if(!c)return x.err('man: no entry for '+a[0]);
   x.head(c.name);x.print(c.desc);if(c.u)x.print('usage: '+c.u);if(c.names.length>1)x.print('also: '+c.names.slice(1).join(', '))},{u:'man <command>'});
-C('about','start','What this site is.',(a,x)=>{x.head('thecli.ai');x.print('A terminal that runs client side in this browser tab.');x.print('Linux: x86 on the v86 emulator. Node: npm, npx, node. Python: CPython 3.14 with pip.');x.print('Each runs in a sandboxed frame, in memory. linux save keeps the full Linux in this browser.');x.print('Free, MIT, zero ads, cookies or tracking.');x.link(REPO,REPO,'source: ');x.print('license: MIT')});
+C('about','start','What this site is.',(a,x)=>{x.head('thecli.ai');x.print('A terminal that runs client side in this browser tab.');x.print('Linux: a real shell with real files. Node: npm, npx, node. Python: python and pip.');x.print('Each runs in a sandboxed frame, in memory. linux save keeps the full Linux in this browser.');x.print('Free, MIT, zero ads, cookies or tracking.');x.link(REPO,REPO,'source: ');x.print('license: MIT')});
 C('source','start','Repository link and license.',(a,x)=>{x.link(REPO,REPO);x.print('license: MIT')});
 C('theme','start','Switch between dark and light.',(a,x)=>{const t=a[0]||(theme()==='dark'?'light':'dark');if(!['dark','light'].includes(t))return usage(x);setTheme(t);x.print('theme: '+t)},{u:'theme [dark|light]'});
 C('clear cls','start','Clear the screen.',()=>{setTimeout(clearScreen,0)});

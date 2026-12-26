@@ -1,6 +1,6 @@
 # thecli.ai
 
-A terminal in a browser tab: x86 Linux on the v86 emulator, Node with npm and npx, CPython 3.14 with pip, plus dig, whois, curl and jq. Sandboxed, client side, MIT. Live at https://thecli.ai
+A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with pip, and network tools such as dig, whois and curl. Client side, sandboxed, open source. Live at https://thecli.ai
 
 One HTML page with a shell parser (pipes, `&&`, `;`, quotes, `$VAR`, `$(command)`) and over 160 built-in commands: network tools, developer tools, live data, device sensors and games. Works on a phone and on a desktop.
 
