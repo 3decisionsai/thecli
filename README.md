@@ -15,7 +15,8 @@ A blank terminal is at https://thecli.ai/x. The site includes a full Node box fo
 
 ## How it is built
 
-- `site/index.html` is the terminal page: one HTML file with inline CSS and inline JavaScript. No framework, no build step, no outside scripts, fonts or images.
+- `site/index.html` is the terminal page: one HTML file with inline CSS and inline JavaScript. No framework, no outside scripts, fonts or images.
+- `src/page/` holds that page's sources (the head, then the script in parts). `sh scripts/build.sh` joins them into `site/index.html`.
 - The page loads nothing from other sites until the user runs a command that needs it.
 - `site/_headers` sets the Content-Security-Policy and the other security headers.
 - `site/sw.js` and `site/manifest.webmanifest` give the offline copy. The page registers the offline cache when the user runs `install`.
@@ -61,12 +62,19 @@ How it is built, and why it is safe:
 
 ## Python
 
-`python` runs real CPython 3.14 in the tab through [Pyodide](https://pyodide.org) (MPL-2.0). `python` alone opens a prompt, `python -c "<code>"` runs one line, `python <file>` runs a file from the terminal's file tree, and piped text runs as a script. `pip install <name>` loads a pure Python package from PyPI, or a package the Pyodide distribution builds for WebAssembly (PyYAML, cryptography, lxml, Pillow, scipy and others), which comes from the distribution's CDN and is checked against the hash in `pyodide-lock.json`.
+`python` runs real CPython 3.14 in the tab through [Pyodide](https://pyodide.org) (MPL-2.0). `python` alone opens a prompt, `python -c "<code>"` runs one line, `python <file>` runs a file from the terminal's file tree, and piped text runs as a script. `pip install <name>` installs a package in the Python box.
 
 - It runs in a Worker inside a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. The page exchanges text messages with it and prints them with `textContent`.
-- A run stops after 30 seconds or on Ctrl+C. Stopping ends the Worker, so the next run starts a fresh Python.
+- A run stops after 30 seconds or on Ctrl+C. Package installs have up to 120 seconds. Stopping ends the Worker, so the next run starts a fresh Python.
 - The files are in `site/py/`, about 13 MB (about 5 MB over the wire), loaded only when `python` or `pip` is first used. `site/py/NOTICE.txt` lists each file, its license and where it comes from.
-- Packages are installed into the tab's memory only. `pip install numpy` and `pip install pandas` load the browser builds kept in `site/py/` (about 8 MB, fetched only then). Other packages with compiled parts need a build made for the browser.
+- Packages are installed into the tab's memory only. `pip install numpy` and `pip install pandas` load the browser builds kept in `site/py/` (about 8 MB, fetched only then). Other packages in the Pyodide lockfile, including `requests`, load from the matching Pyodide release on jsDelivr with the lockfile's integrity checks. For packages outside the lockfile, micropip looks for compatible wheels on PyPI. Native code needs a browser build.
+
+Try the following at the main prompt. The Linux VM has its own separate networking limits.
+
+```sh
+pip install requests
+python -c "import requests; print(requests.get('https://pypi.org/pypi/requests/json').status_code)"
+```
 
 ## Machines
 
@@ -128,7 +136,7 @@ Light text after the cursor is a suggestion: the rest of a line typed before, or
 
 `vi`, `nano`, `top`, `less` and `man` open on a full screen in either machine. The page draws the screen from the cursor and erase codes the program sends, and a row of buttons gives Esc, Tab, Ctrl and the arrow keys on a phone.
 
-To add a look-alike machine, add one entry to the `MACH` map in `site/index.html`: a label, a `uname` line and an `alias` map from that system's command names to built-in commands.
+To add a look-alike machine, add one entry to the `MACH` map in `src/page/59-machine.js`: a label, a `uname` line and an `alias` map from that system's command names to built-in commands.
 
 ## Commands
 
@@ -137,7 +145,8 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 ### start
 
-- `try` - Six things to try, with no commands to learn.
+- `home` - Back to the start screen.
+- `try [weather|flight|medicine|stock|qr|games] [words]` - Six things to try, with no commands to learn.
 - `help [command]` - List every command.
 - `man <command>` - Explain one command.
 - `about` - What this site is.
@@ -301,7 +310,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
 - `command | copy` - Put piped output on the clipboard.
 - `python [-c "<code>"] [file]` - Real Python, in a sandboxed box in this tab.
-- `pip install <name>` - Install a pure Python package into the Python box.
+- `pip install <name>` - Install a Python package in this tab.
 
 ### time
 
@@ -318,7 +327,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 ### travel
 
-- `flight <airline and number>   example: flight UA1` - The route of a flight, and where it is if it is in the air.
+- `flight <airline and number>  or  flight <from> to <to> [date]   examples: flight UA1, flight ASE to MIA 1/15/27` - A flight by number, or the flights between two airports.
 - `holidays <country code> [year]   example: holidays JP` - Public holidays in a country.
 - `advisory [country]   example: advisory Japan` - US travel advisory for a country.
 - `alerts <US state code>   example: alerts CA` - Active weather alerts for a US state.
@@ -330,7 +339,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 ### health and science
 
-- `drug <name>   example: drug ibuprofen` - What a medicine is for, and its warnings, from the official label.
+- `medicine <name>   example: medicine advil` - What a medicine is for, and its warnings, from the official label.
 - `recalls <product or company>   example: recalls spinach` - Recent US drug and food recalls that match a word.
 - `trials <condition or treatment>   example: trials EGFR lung cancer` - Clinical trials for a condition or treatment.
 - `pubmed <words>   example: pubmed osimertinib resistance` - Medical research papers for a search.
@@ -440,7 +449,7 @@ No key, token or account id belongs in the repository.
 
 ## Add a command
 
-Open `site/index.html` and add one `C(...)` call near commands of the same group:
+Open the source file for the group in `src/page/`, add one `C(...)` call near commands of the same group:
 
 ```js
 C('shout', 'text filters', 'Print text in capitals.', (a, x) => {
@@ -468,7 +477,7 @@ Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rul
 
 ## Data sources
 
-Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages), the npm registry, adsbdb (flight routes), adsb.lol (aircraft positions), Nager.Date (holidays), the US Department of State (travel advisories), the US National Weather Service (alerts), Yahoo Finance (stock quotes), CoinGecko (coin prices), openFDA (drug labels and recalls), ClinicalTrials.gov, PubMed, arXiv, OpenAlex and FxTwitter (posts on X). Sources that turn browsers away are asked through the relay.
+Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages), the npm registry, adsbdb (flight routes), adsb.lol (aircraft positions), airport-data.com (airports), Nager.Date (holidays), the US Department of State (travel advisories), the US National Weather Service (alerts), Yahoo Finance (stock quotes), CoinGecko (coin prices), openFDA (drug labels and recalls), ClinicalTrials.gov, PubMed, arXiv, OpenAlex and FxTwitter (posts on X). Sources that turn browsers away are asked through the relay.
 
 ## Terms
 

@@ -1208,7 +1208,20 @@ const sgn=n=>(n>0?'+':'')+n.toFixed(2);
 
 /* travel */
 const AIRL={UA:'UAL',AA:'AAL',DL:'DAL',WN:'SWA',B6:'JBU',AS:'ASA',NK:'NKS',F9:'FFT',HA:'HAL',AC:'ACA',WS:'WJA',BA:'BAW',VS:'VIR',LH:'DLH',AF:'AFR',KL:'KLM',IB:'IBE',LX:'SWR',AY:'FIN',EI:'EIN',SK:'SAS',TP:'TAP',TK:'THY',EK:'UAE',QR:'QTR',EY:'ETD',SQ:'SIA',CX:'CPA',NH:'ANA',JL:'JAL',KE:'KAL',QF:'QFA',NZ:'ANZ',AM:'AMX',LA:'LAN',AV:'AVA',FR:'RYR',U2:'EZY'};
-C('flight',GTR,'The route of a flight, and where it is if it is in the air.',async(a,x)=>{let c=a.join('').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c)return usage(x);
+/* flight ASE to MIA [date]: the two airports, the distance, and a link to that day's flights. Timetables are not open data. */
+function fdate(t){if(!t)return null;let m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t),y,mo,d;if(m){y=+m[1];mo=+m[2];d=+m[3]}else if((m=/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2}|\d{4}))?$/.exec(t))){mo=+m[1];d=+m[2];const now=new Date();y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):now.getFullYear();if(!m[3]&&new Date(y,mo-1,d)<new Date(now.getFullYear(),now.getMonth(),now.getDate()))y++}else return null;
+  const dt=new Date(Date.UTC(y,mo-1,d));return dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?dt:null}
+async function flightRoute(x,from,to,when){const ap=async c=>{let j;try{j=await rj('https://airport-data.com/api/ap_info.json?iata='+c,x)}catch(e){if(e instanceof Int)throw e;j=null}return j&&j.iata?j:null};
+  const A=await ap(from),B=await ap(to);if(!A||!B)return x.err('flight: no airport with the code '+(!A?from:to)+'. Use three-letter airport codes, such as ASE to MIA.');
+  let dt=null;if(when){dt=fdate(when);if(!dt)return x.err('flight: "'+cut(when,20)+'" is not a date this command reads. Use 1/15/27 or 2027-01-15.')}
+  const R=Math.PI/180,la=A.latitude*R,lb=B.latitude*R,dl=(B.longitude-A.longitude)*R,km=6371*Math.acos(Math.min(1,Math.sin(la)*Math.sin(lb)+Math.cos(la)*Math.cos(lb)*Math.cos(dl))),h=km/800+0.6;
+  const nm=p=>String(p.location||p.name||'').replace(/\w\S*/g,w=>w.length>2?w[0]+w.slice(1).toLowerCase():w)+' ('+p.iata+')',iso=dt?dt.toISOString().slice(0,10):'';
+  x.head(nm(A)+' to '+nm(B));x.print(pad('airports',10)+cut(A.name,34)+'  /  '+cut(B.name,34));x.print(pad('distance',10)+num(Math.round(km*0.621371))+' miles, '+num(Math.round(km))+' km');
+  x.print(pad('air time',10)+'about '+Math.floor(h)+' h '+String(Math.round(h%1*60)).padStart(2,'0')+' min nonstop');if(dt)x.print(pad('date',10)+dt.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}));
+  x.link(dt?'flights and times for this date':'flights and times for this route','https://www.google.com/travel/flights?q='+encodeURIComponent('Flights from '+A.iata+' to '+B.iata+(iso?' on '+iso:'')));
+  x.src('airport-data.com (airports). The link opens Google Flights.');return 0}
+C('flight',GTR,'A flight by number, or the flights between two airports.',async(a,x)=>{{const m=/^([a-z]{3})\s*(?:\s+to\s+|\s*-\s*|\s+)([a-z]{3})(?:\s+(?:on\s+)?(\S+))?$/i.exec(a.join(' ').trim());if(m)return flightRoute(x,m[1].toUpperCase(),m[2].toUpperCase(),m[3])}
+  let c=a.join('').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c)return usage(x);
   const tries=[c],m=/^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/.exec(c);if(m&&AIRL[m[1]])tries.unshift(AIRL[m[1]]+m[2]);
   /* the route: airline, origin and destination for a flight number, whether or not it is flying */
   let rt=null;for(const t of tries){try{const j=await getj('https://api.adsbdb.com/v0/callsign/'+t,x);if(j&&j.response&&j.response.flightroute){rt=j.response.flightroute;break}}catch(e){if(e instanceof Int)throw e}}
@@ -1224,7 +1237,7 @@ C('flight',GTR,'The route of a flight, and where it is if it is in the air.',asy
     if(f.gs!=null)x.print(pad('speed',10)+Math.round(f.gs)+' kt, '+Math.round(f.gs*1.852)+' km/h');
     if(f.track!=null)x.print(pad('heading',10)+Math.round(f.track)+' degrees');
     if(typeof f.lat==='number'&&typeof f.lon==='number'){x.print(pad('position',10)+f.lat.toFixed(3)+', '+f.lon.toFixed(3));x.link('open on a map','https://www.openstreetmap.org/?mlat='+f.lat.toFixed(4)+'&mlon='+f.lon.toFixed(4)+'#map=7/'+f.lat.toFixed(3)+'/'+f.lon.toFixed(3))}}
-  x.src('adsbdb (routes) and adsb.lol (live positions)');return 0},{u:'flight <airline and number>   example: flight UA1'});
+  x.src('adsbdb (routes) and adsb.lol (live positions)');return 0},{u:'flight <airline and number>  or  flight <from> to <to> [date]   examples: flight UA1, flight ASE to MIA 1/15/27'});
 C('holidays',GTR,'Public holidays in a country.',async(a,x)=>{const cc=(a[0]||'').toUpperCase();if(!/^[A-Z]{2}$/.test(cc))return usage(x);
   const given=/^\d{4}$/.test(a[1]||''),y=given?+a[1]:new Date().getFullYear(),bad=()=>x.err('holidays: no country with the code '+cc+'. Use two letters, such as US, GB or JP.');
   const one=async yr=>{try{const j=await getj('https://date.nager.at/api/v3/PublicHolidays/'+yr+'/'+cc,x);return Array.isArray(j)?j:null}catch(e){if(e instanceof Int)throw e;return null}};
@@ -1269,14 +1282,16 @@ C('crypto coin',GM,'Price and one-day change of a coin.',async(a,x)=>{const s=a.
 
 /* health and science */
 const HNOTE='From the official label. Information only: ask a pharmacist or doctor before acting on it.';
-C('drug',GHS,'What a medicine is for, and its warnings, from the official label.',async(a,x)=>{const s=a.join(' ').trim().replace(/["\\]/g,'');if(!s)return usage(x);let j;
-  try{j=await getj('https://api.fda.gov/drug/label.json?search=(openfda.brand_name:"'+encodeURIComponent(s)+'"+openfda.generic_name:"'+encodeURIComponent(s)+'")&limit=1',x)}catch(e){if(e.status===404)return x.err('drug: no label found for "'+cut(s,40)+'". Use the brand or generic name, such as ibuprofen.');throw e}
-  const d=(j.results||[])[0];if(!d)return x.err('drug: no label found for "'+cut(s,40)+'".');const o=d.openfda||{},one=k=>d[k]&&plain(Array.isArray(d[k])?d[k].join(' '):d[k]).replace(/^(purpose|uses?|warnings?( and precautions)?|do not use|contraindications|indications (and|&) usage|boxed warning|\d+(\.\d+)?)\s*:?\s+(?=[A-Z0-9])/i,'').replace(/^(\d+(\.\d+)?\s+)?(INDICATIONS (AND|&) USAGE|CONTRAINDICATIONS|WARNINGS( AND PRECAUTIONS)?)\s+/,'');
+C('drug medicine med',GHS,'What a medicine is for, and its warnings, from the official label.',async(a,x)=>{const s=a.join(' ').trim().replace(/["\\]/g,'');if(!s)return usage(x);let j;
+  try{j=await getj('https://api.fda.gov/drug/label.json?search=(openfda.brand_name:"'+encodeURIComponent(s)+'"+openfda.generic_name:"'+encodeURIComponent(s)+'")&limit=12',x)}catch(e){if(e.status===404)return x.err('drug: no label found for "'+cut(s,40)+'". Use the brand or generic name, such as ibuprofen.');throw e}
+  /* of the matching labels, the one whose brand name is the word asked for, else the plainest name */
+  const lc=s.toLowerCase(),bn=r=>String(((r.openfda||{}).brand_name||[''])[0]).toLowerCase(),gn=r=>String(((r.openfda||{}).generic_name||[''])[0]).toLowerCase(),R=j.results||[];
+  const d=R.find(r=>bn(r)===lc)||R.filter(r=>gn(r)===lc).sort((p,q)=>bn(p).length-bn(q).length)[0]||R.slice().sort((p,q)=>bn(p).length-bn(q).length)[0];if(!d)return x.err('drug: no label found for "'+cut(s,40)+'".');const o=d.openfda||{},one=k=>d[k]&&plain(Array.isArray(d[k])?d[k].join(' '):d[k]).replace(/^((purposes?|uses?|warnings?( and precautions)?|do not use|contraindications|indications (and|&) usage|boxed warning|\d+(\.\d+)?)\s*:?[\s\u200b]+)+(?=[A-Z0-9])/i,'').replace(/^(\d+(\.\d+)?\s+)?(INDICATIONS (AND|&) USAGE|CONTRAINDICATIONS|WARNINGS( AND PRECAUTIONS)?)\s+/,'');
   x.head((o.brand_name||[s])[0]+(o.generic_name?'  ('+String(o.generic_name[0]).toLowerCase()+')':''));
   if(o.manufacturer_name)x.print(pad('maker',10)+cut(o.manufacturer_name[0],70));if(o.route)x.print(pad('route',10)+String(o.route.join(', ')).toLowerCase());if(o.product_type)x.print(pad('type',10)+String(o.product_type[0]).toLowerCase());
   const use=one('purpose')||one('indications_and_usage'),box=one('boxed_warning'),warn=one('warnings')||one('warnings_and_cautions'),stop=one('do_not_use')||one('contraindications');
   if(use){x.head('used for');x.print(cut(use,600))}if(box){x.head('boxed warning');x.print(cut(box,600))}if(stop){x.head('do not use');x.print(cut(stop,500))}if(warn){x.head('warnings');x.print(cut(warn,600))}
-  x.mute(HNOTE);x.src('openFDA drug labels (US Food and Drug Administration)');return 0},{u:'drug <name>   example: drug ibuprofen'});
+  x.mute(HNOTE);x.src('openFDA drug labels (US Food and Drug Administration)');return 0},{u:'medicine <name>   example: medicine advil'});
 C('recalls',GHS,'Recent US drug and food recalls that match a word.',async(a,x)=>{const s=a.join(' ').trim().replace(/["\\]/g,'');if(!s)return usage(x);
   const one=async k=>{try{const j=await getj('https://api.fda.gov/'+k+'/enforcement.json?search="'+encodeURIComponent(s)+'"&sort=report_date:desc&limit=5',x);return (j.results||[]).map(r=>({...r,kind:k}))}catch(e){if(e instanceof Int)throw e;return []}};
   const l=[...(await one('drug')),...(await one('food'))].sort((p,q)=>String(q.report_date).localeCompare(String(p.report_date))).slice(0,8);if(!l.length)return x.print('No recalls found for "'+cut(s,40)+'".');
@@ -1321,7 +1336,7 @@ C('x tweet',GX,'Read a post or a profile on X.',async(a,x)=>{const s=(a[0]||'').
 const PATHN=location.pathname.replace(/\/+$/,''),GB='node box';
 let BOX=null;
 function boxReset(){const b=BOX;if(!b)return;BOX=null;clearTimeout(b.t);for(const k of Object.keys(b.jobs))b.jobs[k].done({code:130});b.f.remove()}
-function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=11';
+function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=12';
   const b={f,n:0,jobs:{}};b.ready=new Promise((res,rej)=>{b.res=res;b.t=setTimeout(()=>{rej(new Error('the Node box did not start.'));if(BOX===b)boxReset()},40000)});b.ready.catch(()=>{});BOX=b;D.body.append(f);return b.ready}
 W.addEventListener('message',e=>{const b=BOX;if(!b||e.source!==b.f.contentWindow||!e.data||e.data.box!==1)return;const d=e.data;if(d.ready){clearTimeout(b.t);b.res();return}const j=b.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete b.jobs[d.id];j.done(d)}});
 const ansi=s=>String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').replace(/\r(?!\n)/g,'\n');
@@ -1502,7 +1517,7 @@ W.addEventListener('message',e=>{const p=PY;if(!p||e.source!==p.f.contentWindow|
   if(d.loaded){clearTimeout(p.t);p.res();return}if(d.stage){p.note(cut(String(d.stage),60));return}
   if(d.fail){for(const k of Object.keys(p.jobs)){const j=p.jobs[k];delete p.jobs[k];j.out('Python could not start in this browser.\n');j.done({code:1})}return}
   const j=p.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete p.jobs[d.id];j.done(d)}});
-function pyUp(){if(PY)return PY.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','python box');f.src='/py/py?v=4';
+function pyUp(){if(PY)return PY.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','python box');f.src='/py/py?v=5';
   const p={f,n:0,jobs:{},note(){}};p.ready=new Promise((res,rej)=>{p.res=res;p.t=setTimeout(()=>{rej(new Error('the Python box did not start.'));if(PY===p)pyReset()},40000)});p.ready.catch(()=>{});PY=p;D.body.append(f);return p.ready}
 async function pyRun(x,msg,ms){let st=null;if(x.tty){st=el('div','o m','');x.blk.append(st);follow(x.blk)}
   try{await Promise.race([pyUp(),new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}catch(e){if(st)st.remove();if(e instanceof Int)throw e;x.err(x.name+': '+e.message);return 1}
@@ -1517,10 +1532,10 @@ async function pyRun(x,msg,ms){let st=null;if(x.tty){st=el('div','o m','');x.blk
 const PIPRE=/^[A-Za-z0-9][A-Za-z0-9._-]*(\[[\w,-]+\])?((==|>=|<=|~=)[\w.*]+)?$/;
 async function pipCmd(a,x){const sub=(a[0]||'').toLowerCase(),names=a.slice(1).filter(t=>!t.startsWith('-'));
   if(sub==='install'){if(!names.length)return x.err('usage: pip install <name>');const bad=names.find(n=>!PIPRE.test(n));if(bad)return x.err('pip: "'+cut(bad,40)+'" is not a package name.');
-    x.req('GET https://pypi.org/simple/'+names[0]+'/');const st=await pyRun(x,{op:'pip',names:names.slice(0,5)},90000);
-    if(st)x.mute('Pure Python packages install here, and packages with a WebAssembly build such as numpy, pandas and scipy.');x.src('PyPI, run by Pyodide in a sandboxed frame');return st}
+    const st=await pyRun(x,{op:'pip',names:names.slice(0,5)},120000);
+    if(st)x.mute('Packages with native code need a browser build.');x.src('Pyodide and PyPI');return st}
   if(sub==='list'||sub==='freeze')return pyRun(x,{op:'run',mode:'exec',code:'import micropip\nprint(micropip.list())'},60000).catch(e=>{throw e});
-  x.print('pip here: pip install <name>. Pure Python packages from PyPI load into the Python box in this tab.');return sub?1:0}
+  x.print('pip here: pip install <name>. Install pure Python packages and browser builds in this tab.');return sub?1:0}
 C('python python3 py',GV,'Real Python, in a sandboxed box in this tab.',async(a,x)=>{
   if(a[0]==='-V'||a[0]==='--version')return pyRun(x,{op:'version'});
   if(a[0]==='-m'&&(a[1]==='pip'||a[1]==='pip3'))return pipCmd(a.slice(2),x);
@@ -1532,7 +1547,7 @@ C('python python3 py',GV,'Real Python, in a sandboxed box in this tab.',async(a,
   const st=await pyRun(x,{op:'version'});if(st)return st;x.mute('exit() or Ctrl+C leaves.');
   for(;;){const l=await x.read('>>> ');if(l==null||/^\s*(exit|quit)(\(\))?\s*$/.test(l))break;if(!l.trim())continue;await pyRun(x,{op:'run',mode:'single',code:l});x.status=0}
   x.print('left python')},{u:'python [-c "<code>"] [file]'});
-C('pip pip3',GV,'Install a pure Python package into the Python box.',(a,x)=>pipCmd(a,x),{u:'pip install <name>'});
+C('pip pip3',GV,'Install a Python package in this tab.',(a,x)=>pipCmd(a,x),{u:'pip install <name>'});
 
 /* ---------- screen mode: programs that draw the whole screen (vi, nano, top, less) ---------- */
 /* A small terminal screen: a grid of characters that understands the cursor and erase codes these programs send. */
@@ -1785,11 +1800,13 @@ C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecl
   o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## names that point to linux','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Runs in linux.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
 const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
 /* try: plain-language picks for a person who has never used a terminal. Each asks one question, then runs the command. */
-const TRY=[['weather','What is the weather in a city?','city > ','weather','london'],['flight','Where is a flight right now?','airline and number, such as UA1 > ','flight','UA1'],['medicine','What is a medicine for?','medicine name > ','drug','ibuprofen'],['stock','How is a stock doing?','company or symbol > ','stock','apple'],['qr','Make a QR code for a link','link or text > ','qr','https://thecli.ai'],['games','Play a game']];
+const TRY=[['weather','What is the weather in a city?','city > ','weather','london'],['flight','Look up a flight','flight number such as UA1, or two airports such as ASE to MIA > ','flight','UA1'],['medicine','What is a medicine for?','medicine name > ','medicine','advil'],['stock','How is a stock doing?','company or symbol > ','stock','apple'],['qr','Make a QR code for a link','link or text > ','qr','https://thecli.ai'],['games','Play a game']];
+C('home start','start','Back to the start screen.',()=>{setTimeout(()=>{clearScreen();startScreen();redraw();stick()},0)});
 C('try','start','Six things to try, with no commands to learn.',async(a,x)=>{const k=(a[0]||'').toLowerCase(),t=TRY.find(t=>t[0]===k);
   if(!t){x.head('Tap one');for(const t of TRY)x.btns([[t[1],'try '+t[0]]]);return 0}
   if(k==='games')return x.run(['games']);
-  const v=await x.read(t[2]);if(v==null)return 130;const w=(v.trim()||t[4]).split(/\s+/);x.mute('This ran: '+t[3]+' '+w.join(' '));return x.run([t[3],...w])},{u:'try'});
+  /* try medicine advil runs at once; try medicine alone asks. */
+  let w=a.slice(1);if(!w.length){const v=await x.read(t[2]);if(v==null)return 130;w=(v.trim()||t[4]).split(/\s+/)}x.mute('This ran: '+t[3]+' '+w.join(' '));return x.run([t[3],...w])},{u:'try [weather|flight|medicine|stock|qr|games] [words]'});
 function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
@@ -1799,7 +1816,7 @@ const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
 /* A link runs its command on open only when every command in it shows information. A command that runs code, asks the device for
    something, saves a file or opens a machine is typed at the prompt and waits for the person. A link-started command stops after a minute. */
-const LINKOK=new Set('try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
+const LINKOK=new Set('home try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
 function linkOk(line){if(/[`]|\$\(/.test(line))return false;for(const part of line.split(/\|\||&&|[|;\n]/)){const w=part.trim().split(/\s+/);if(!w[0])return false;const c=CM[w[0].toLowerCase()];if(!c)return false;
     if(c.name==='npx'){if(!(w[1]&&Object.prototype.hasOwnProperty.call(PKGS,w[1])))return false}else if(!LINKOK.has(c.name))return false}return true}
 if(Q){const q=Q.slice(0,MAXIN);

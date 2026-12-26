@@ -11,7 +11,8 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `source` - Repository link and license.
 - `theme [dark|light]` - Switch between dark and light.
 - `clear` - Clear the screen.
-- `try` - Six things to try, with no commands to learn.
+- `home` - Back to the start screen.
+- `try [weather|flight|medicine|stock|qr|games] [words]` - Six things to try, with no commands to learn.
 
 ## shell
 
@@ -167,7 +168,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
 - `command | copy` - Put piped output on the clipboard.
 - `python [-c "<code>"] [file]` - Real Python, in a sandboxed box in this tab.
-- `pip install <name>` - Install a pure Python package into the Python box.
+- `pip install <name>` - Install a Python package in this tab.
 
 ## time
 
@@ -184,7 +185,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 
 ## travel
 
-- `flight <airline and number>   example: flight UA1` - The route of a flight, and where it is if it is in the air.
+- `flight <airline and number>  or  flight <from> to <to> [date]   examples: flight UA1, flight ASE to MIA 1/15/27` - A flight by number, or the flights between two airports.
 - `holidays <country code> [year]   example: holidays JP` - Public holidays in a country.
 - `advisory [country]   example: advisory Japan` - US travel advisory for a country.
 - `alerts <US state code>   example: alerts CA` - Active weather alerts for a US state.
@@ -196,7 +197,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 
 ## health and science
 
-- `drug <name>   example: drug ibuprofen` - What a medicine is for, and its warnings, from the official label.
+- `medicine <name>   example: medicine advil` - What a medicine is for, and its warnings, from the official label.
 - `recalls <product or company>   example: recalls spinach` - Recent US drug and food recalls that match a word.
 - `trials <condition or treatment>   example: trials EGFR lung cancer` - Clinical trials for a condition or treatment.
 - `pubmed <words>   example: pubmed osimertinib resistance` - Medical research papers for a search.

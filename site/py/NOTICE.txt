@@ -16,7 +16,7 @@ The files in this folder run real Python inside the browser tab.
       packaging, used by micropip. License: Apache-2.0 or BSD-2-Clause.
       Source: https://github.com/pypa/packaging
 
-  py.html, py-frame.js
+  py.html, py-frame.js, packages.mjs
       Part of thecli.ai. License: MIT.
 
   numpy-2.4.6, pandas-3.0.2 (builds for the browser from the Pyodide 314.0.8 distribution),

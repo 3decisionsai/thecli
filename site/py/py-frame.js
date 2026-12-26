@@ -9,7 +9,8 @@ const send = m => parent.postMessage(Object.assign({ py: 1 }, m), '*');
 let worker = null;
 
 const WORKER = `
-let loadPyodide = null;
+const base = ${JSON.stringify(BASE)};
+const packagesModule = import(base + 'packages.mjs');
 let py = null, cur = 0;
 const SETUP = [
   'import sys, traceback, __main__',
@@ -30,8 +31,16 @@ const SETUP = [
 ].join('\\n');
 async function boot() {
   postMessage({ stage: 'loading Python ...' });
-  if (!loadPyodide) loadPyodide = (await import(${JSON.stringify(BASE + 'pyodide.mjs')})).loadPyodide;
-  py = await loadPyodide({ indexURL: ${JSON.stringify(BASE)}, lockFileURL: ${JSON.stringify(BASE + 'pyodide-lock.json?v=4')}, stdout: s => postMessage({ id: cur, out: s + '\\n' }), stderr: s => postMessage({ id: cur, out: s + '\\n' }) });
+  const { loadPyodide, version } = await import(base + 'pyodide.mjs');
+  const { configureLock } = await packagesModule;
+  const lockFileContents = fetch(base + 'pyodide-lock.json')
+    .then(r => r.json()).then(lock => configureLock(lock, base));
+  const output = s => postMessage({ id: cur, out: s + '\\n' });
+  py = await loadPyodide({
+    indexURL: base, lockFileContents,
+    packageBaseUrl: 'https://cdn.jsdelivr.net/pyodide/v' + version + '/full/',
+    stdout: output, stderr: output
+  });
   py.runPython(SETUP);
 }
 self.onmessage = async e => {
@@ -42,9 +51,15 @@ self.onmessage = async e => {
     if (d.op === 'fsput') { py.FS.writeFile(String(d.path), new Uint8Array(d.buf)); postMessage({ id: d.id, done: 1, code: 0 }); return; }
     if (d.op === 'fsget') { const b = py.FS.readFile(String(d.path)); const copy = b.slice().buffer; postMessage({ id: d.id, done: 1, code: 0, buf: copy }, [copy]); return; }
     if (d.op === 'pip') {
-      await py.loadPackage('micropip', { messageCallback() {}, errorCallback() {} });
+      const { install } = await packagesModule;
+      await py.loadPackage('micropip', { messageCallback() {} });
       const micropip = py.pyimport('micropip');
-      for (const name of d.names) { await micropip.install(name); postMessage({ id: d.id, out: 'installed ' + name + '\\n' }); }
+      try {
+        for (const name of d.names) {
+          await install(py, micropip, name);
+          postMessage({ id: d.id, out: 'installed ' + name + '\\n' });
+        }
+      } finally { micropip.destroy(); }
       postMessage({ id: d.id, done: 1, code: 0 });
       return;
     }

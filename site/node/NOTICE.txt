@@ -10,6 +10,12 @@ almostnode.js in this folder is a single-file bundle of the open source Node.js 
 where entry.js is:  export { createContainer } from 'almostnode';
 and zlib-shim.js maps gunzipSync, gzipSync and constants to pako.
 
+After bundling, use Node 24 to run `node scripts/patch-almostnode.mjs` from the repository root.
+The local changes handle optional dependencies, npm aliases and package names
+ending in a slash. compat.mjs also adapts Buffer, EventEmitter,
+util.styleText and module lookup.
+The upstream version and licenses are unchanged.
+
 Packages in the bundle and their licenses:
 
   almostnode 0.2.14  MIT
@@ -29,7 +35,6 @@ Packages in the bundle and their licenses:
 almostnode: https://github.com/macaly/almostnode (MIT License, Copyright (c) the almostnode authors).
 Each package's full license text is in its npm package.
 
-Changes made here to almostnode.js: short version ranges (^4, ~7.9) resolve; a newer version wins a dependency clash;
-the built-in modules constants, stream/promises, timers/promises, dns/promises, util/types, assert/strict, path/posix and stream/web exist;
-util.styleText, stream.getDefaultHighWaterMark and process.emitWarning exist; require('.') and names with a trailing slash resolve;
-Stream.call(this) works; a node run ends when its timers, intervals and web requests are finished.
+The bundle is almostnode 0.2.14 with the changes in scripts/patch-almostnode.mjs and site/node/compat.mjs: npm aliases and optional
+dependencies, short version ranges (^4, ~7.9), a newer version winning a dependency clash, missing built-in modules and functions,
+require('.'), Stream.call(this) and EventEmitter.call(this), and a node run that ends when its timers, intervals and web requests finish.
