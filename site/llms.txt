@@ -22,6 +22,7 @@
 
 - Open https://thecli.ai and type a command, or tap a command name.
 - Run a command by link: `https://thecli.ai/?run=<command>`, for example https://thecli.ai/?run=mail+example.org
+- A link whose command runs code or opens a machine (node, npx, python, linux, curl) types the command and waits for Enter.
 - A blank terminal: https://thecli.ai/x
 - Every command with one line each: https://thecli.ai/cli.md
 

@@ -11,7 +11,7 @@ One HTML page with a shell parser (pipes, `&&`, `;`, quotes, `$VAR`, `$(command)
 - **Client side.** Every command runs in the tab. One Worker relays `curl` requests that browsers block (CORS).
 - **Open source.** MIT license.
 
-A blank terminal is at https://thecli.ai/x. The site includes a full Node box for `npm install`, `npx` and `node`. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads.
+A blank terminal is at https://thecli.ai/x. The site includes a full Node box for `npm install`, `npx` and `node`. A link of the form `https://thecli.ai/?run=<command>` runs that command when the page loads if it only shows information, and stops it after one minute. A command that runs code, opens a machine, asks the device for something or saves a file is typed at the prompt and runs when the person presses Enter.
 
 ## How it is built
 
