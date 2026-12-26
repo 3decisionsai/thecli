@@ -64,6 +64,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
   caret-color:transparent;font-family:inherit;font-size:16px;-webkit-appearance:none;appearance:none;border-radius:0}
 #in::selection{background:transparent;color:transparent}
 #sp{height:45vh}
+#gh{color:var(--mu)}
 .scr{margin:0;white-space:pre;overflow:hidden;font:inherit;color:var(--fg)}.scur{background:var(--hi);color:var(--bg)}button.b.on{background:var(--hi);color:var(--bg)}
 @media (pointer:coarse){#term{cursor:pointer;-webkit-tap-highlight-color:transparent}}
 .hide{position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -80,7 +81,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 <body>
 <div id="term" role="log" aria-live="polite">
 <div id="out"></div>
-<div id="pl"><span class="ps" id="ps">cli $ </span><span id="ty"></span><span id="cur">&nbsp;</span><span id="ty2"></span><input id="in" type="text" maxlength="500" aria-label="Command line" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" inputmode="text"></div>
+<div id="pl"><span class="ps" id="ps">cli $ </span><span id="ty"></span><span id="cur">&nbsp;</span><span id="ty2"></span><span id="gh" aria-hidden="true"></span><input id="in" type="text" maxlength="500" aria-label="Command line" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go" inputmode="text"></div>
 <div id="sp"></div>
 </div>
 <noscript>thecli.ai is a terminal that runs in your browser. It needs JavaScript.</noscript>
@@ -88,7 +89,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 (()=>{'use strict';
 /* thecli.ai - one page. Every command runs in this browser tab; Linux, Node and Python run in sandboxed frames. */
 const D=document,W=window,$=s=>D.querySelector(s);
-const term=$('#term'),out=$('#out'),pl=$('#pl'),inp=$('#in'),ty=$('#ty'),cur=$('#cur'),ty2=$('#ty2'),psEl=$('#ps');
+const term=$('#term'),out=$('#out'),pl=$('#pl'),inp=$('#in'),ty=$('#ty'),cur=$('#cur'),ty2=$('#ty2'),gh=$('#gh'),psEl=$('#ps');
 const REPO='https://github.com/3decisionsai/thecli',SITE='https://thecli.ai',VERSION='1.0.0';
 const el=(t,c,x)=>{const e=D.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -246,7 +247,8 @@ async function exec(line,{echo=true,addr=true}={}){
 
 /* ---------- prompt line ---------- */
 function redraw(){const v=inp.value,f=D.activeElement===inp;const p=f?(inp.selectionStart??v.length):v.length;
-  ty.textContent=v.slice(0,p);cur.textContent=v[p]||'\u00a0';ty2.textContent=v.slice(p+1);pl.classList.toggle('idle',!f)}
+  ty.textContent=v.slice(0,p);cur.textContent=v[p]||'\u00a0';ty2.textContent=v.slice(p+1);pl.classList.toggle('idle',!f);
+  gh.textContent=G&&G.v===v&&p===v.length&&gOK()?G.t:'';if(!G||G.v!==v)gSched()}
 function setVal(v,pos){inp.value=v.slice(0,MAXIN);const p=pos==null?inp.value.length:pos;try{inp.setSelectionRange(p,p)}catch(e){}redraw()}
 function enter(){const v=inp.value;
   /* While a program runs in Linux, a typed line is that program's input. */
@@ -256,15 +258,29 @@ function enter(){const v=inp.value;
   submit(v)}
 function ctrlC(){const v=inp.value;if(S.live||S.reader||S.busy)interrupt();else{const b=el('div','blk');echoLine(b,S.ps,v+'^C');out.append(b);follow(b)}setVal('')}
 function histMove(d){const n=S.hist.length;if(!n)return;if(S.hpos<0){if(d<0)return;S.draft=inp.value;S.hpos=n-1}else{S.hpos-=d;if(S.hpos>=n){S.hpos=-1;setVal(S.draft);return}if(S.hpos<0)S.hpos=0}setVal(S.hist[S.hpos])}
-function complete(){const pos=inp.selectionStart??inp.value.length,v=inp.value.slice(0,pos),rest=inp.value.slice(pos);
-  const wd=/[^\s|;&]*$/.exec(v)[0],before=v.slice(0,v.length-wd.length);
-  const isCmd=/(^|[|;&]\s*|(^|\s)(sudo|man|which|type|tldr|time|help)\s+)$/.test(before),isPkg=/(^|[|;&]\s*)npx\s+(-y\s+|--yes\s+)?$/.test(before);
-  const c=isPkg?Object.keys(PKGS).filter(n=>n.startsWith(wd)).sort():isCmd?[...new Set([...Object.keys(CM).filter(n=>!CM[n].hidden),...Object.keys(MACH[S.machine].alias)])].filter(n=>n.startsWith(wd)).sort():fsComplete(wd);
-  if(!c.length)return;
+/* Completion. cands() returns the candidates for the word at the cursor: thecli's own names and sample files,
+   or, while Linux is on, the machine's real commands and files. */
+function cparts(){const pos=inp.selectionStart??inp.value.length,v=inp.value.slice(0,pos),rest=inp.value.slice(pos),wd=/[^\s|;&]*$/.exec(v)[0],before=v.slice(0,v.length-wd.length);
+  return{v,rest,wd,before,isCmd:/(^|[|;&]\s*|(^|\s)(sudo|man|which|type|tldr|time|help)\s+)$/.test(before),isPkg:/(^|[|;&]\s*)npx\s+(-y\s+|--yes\s+)?$/.test(before)}}
+async function cands(q){const vm=S.machine==='vm'&&typeof VMPASS!=='undefined'&&!VMPASS.test(q.v);
+  if(vm)return vmCands(q);
+  return q.isPkg?Object.keys(PKGS).filter(n=>n.startsWith(q.wd)).sort():q.isCmd?[...new Set([...Object.keys(CM).filter(n=>!CM[n].hidden),...Object.keys(MACH[S.machine].alias)])].filter(n=>n.startsWith(q.wd)).sort():fsComplete(q.wd)}
+async function complete(){if(gh.textContent){gTake();return}const q=cparts(),val=inp.value,c=await cands(q);if(inp.value!==val||!c||!c.length)return;const{before,wd,rest}=q;
   if(c.length===1){const s=before+c[0]+(c[0].endsWith('/')?'':' ');setVal(s+rest,s.length);return}
   let pre=c[0];for(const k of c)while(!k.startsWith(pre))pre=pre.slice(0,-1);
   if(pre.length>wd.length){setVal(before+pre+rest,(before+pre).length);return}
   const b=el('div','blk');echoLine(b,S.ps,inp.value);b.append(el('div','o',c.map(k=>k.split('/').filter(Boolean).pop()+(k.endsWith('/')?'/':'')).join('  ')));out.append(b);follow(b)}
+/* The light text after the cursor is a suggestion: the rest of a line typed before, or the completion of the word.
+   Swipe right, press Tab or press the right arrow at the end of the line to take it. */
+let G=null,gT=0;
+function gOK(){return D.activeElement===inp&&!S.reader&&!S.scr&&!S.live&&!S.vmIn&&!S.busy}
+function gSched(){clearTimeout(gT);gT=setTimeout(gMake,S.machine==='vm'?180:40)}
+async function gMake(){const v=inp.value;if(!v.trim()||!gOK()||(inp.selectionStart??v.length)!==v.length){G={v,t:''};gh.textContent='';return}
+  let t='';for(let i=S.hist.length-1;i>=0&&i>S.hist.length-200;i--){const hl=S.hist[i];if(hl.length>v.length&&hl.startsWith(v)&&mask(hl)===hl){t=hl.slice(v.length);break}}
+  if(!t){const q=cparts();let c=null;try{c=await cands(q)}catch(e){}if(inp.value!==v)return;
+    if(c&&c.length){let pre=c[0];for(const k of c)while(!k.startsWith(pre))pre=pre.slice(0,-1);const pick=c.length===1?c[0]+(c[0].endsWith('/')?'':' '):pre.length>q.wd.length?pre:c[0];if(pick.startsWith(q.wd))t=pick.slice(q.wd.length)}}
+  G={v,t:t.slice(0,MAXIN-v.length)};redraw()}
+function gTake(){const t=gh.textContent;if(!t)return false;G=null;setVal(inp.value+t);follow();return true}
 let pasteInfo=null;
 inp.addEventListener('paste',e=>{let t='';try{t=(e.clipboardData||W.clipboardData).getData('text')||''}catch(er){}
   pasteInfo={t,v:inp.value,s:inp.selectionStart??inp.value.length,e:inp.selectionEnd??inp.value.length};setTimeout(()=>{pasteInfo=null;redraw()},60)});
@@ -312,9 +328,12 @@ inp.addEventListener('keydown',e=>{const k=e.key,L=S.live;
   if(k==='Enter'){e.preventDefault();enter();return}
   if(k==='ArrowUp'){e.preventDefault();histMove(1);return}
   if(k==='ArrowDown'){e.preventDefault();histMove(-1);return}
-  if(k==='Tab'){e.preventDefault();complete();return}});
+  if(k==='Tab'){e.preventDefault();complete();return}
+  if(k==='ArrowRight'&&gh.textContent&&(inp.selectionStart??0)===inp.value.length){e.preventDefault();gTake();return}});
 out.addEventListener('click',e=>{const b=e.target.closest('button[data-run],button[data-fill]');if(!b)return;
   if(b.dataset.fill){setVal(b.dataset.fill);inp.focus();follow()}else submit(b.dataset.run)});
+{let sx=0,sy=0,stt=0;term.addEventListener('touchstart',e=>{const t=e.changedTouches[0];sx=t.clientX;sy=t.clientY;stt=Date.now()},{passive:true});
+  term.addEventListener('touchend',e=>{if(!gh.textContent||S.live||S.scr)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(dx>45&&Math.abs(dy)<35&&Date.now()-stt<700&&!String(W.getSelection()))gTake()},{passive:true})}
 {let ax=0,ay=0,at=0;term.addEventListener('touchstart',e=>{const t=e.changedTouches[0];ax=t.clientX;ay=t.clientY;at=Date.now()},{passive:true});
   term.addEventListener('touchend',e=>{const t=e.changedTouches[0];if(e.touches.length||Date.now()-at>350||Math.abs(t.clientX-ax)>10||Math.abs(t.clientY-ay)>10)return;
     if(e.target.closest('a,button,input,.game')||String(W.getSelection())||D.activeElement===inp)return;inp.focus({preventScroll:true})})}
@@ -1292,7 +1311,7 @@ async function vmUp(x,full){if(VM&&full!=null&&!!VM.full!==!!full)vmReset();if(V
   try{await Promise.race([v.ready,new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}
   catch(e){if(st)st.remove();if(e instanceof Int)throw e;if(VM===v)vmReset();x.err('vm: '+e.message);return 1}
   if(st)st.remove();return 0}
-async function vmRun(x,line){if(await vmUp(x))return 1;const v=VM,id=++v.n,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*')}catch(e){}};let text='',live=null;
+async function vmRun(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;if(/^\s*(apk|rm|mv|ln|cp|chmod)\b/.test(line))VM.cmds=null;const v=VM,id=++v.n,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*')}catch(e){}};let text='',live=null;
   const out=s=>{if(text.length>MAXTEXT)return;text+=ansi(String(s).replace(/\r\n/g,'\n').replace(/\r/g,''));if(x.tty){if(!live){live=el('div','o');x.blk.append(live)}live.textContent=text.replace(/\n$/,'');follow(x.blk)}};
   /* The machine's console does not echo, so the page shows what was typed. */
   const feed=(t,shown)=>{out(shown+'\n');post({op:'key',text:t})};
@@ -1327,11 +1346,19 @@ C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',
   if(k==='off'&&a.length===1){vmReset();if(S.machine==='vm')setMachine('cli');x.print('Linux is off.');return 0}
   if(!a.length){const st=await vmUp(x);if(st)return st;setMachine('vm');x.print(VM.full?'Full Linux is on. exit turns it off.':'Linux is on. exit turns it off. linux full is a bigger one with a package manager.');return 0}
   return x.run(['vm',...a])},{u:'linux [full|save|forget|off|command]'});
-async function vmSave(x){const v=VM,id=++v.n;let st=null;if(x.tty){st=el('div','o m','saving ...');x.blk.append(st);follow(x.blk)}
+async function vmSave(x){if(VM.qp)await VM.qp;const v=VM,id=++v.n;let st=null;if(x.tty){st=el('div','o m','saving ...');x.blk.append(st);follow(x.blk)}
   const d=await new Promise(done=>{v.jobs[id]={out(){},done};try{v.f.contentWindow.postMessage({vm:1,op:'save',id},'*')}catch(e){done({failed:'no machine'})}});if(st)st.remove();
   if(d.busy)return x.err('linux: the machine is busy. Save when the command ends.');if(!d.saved)return x.err('linux: the machine could not be saved.');
   try{await idb('put',VMKEY,d.saved)}catch(e){return x.err('linux: this browser has no room to keep it ('+(d.saved.byteLength/1048576).toFixed(0)+' MB).')}
   x.print('Saved in this browser: '+(d.saved.byteLength/1048576).toFixed(0)+' MB. linux full opens it next time.');return 0}
+/* Completion inside Linux asks the machine itself: one short hidden command, only while the machine is idle. */
+function vmQuery(line){const v=VM;if(!v||!v.ok||Object.keys(v.jobs).length||v.qp)return Promise.resolve(null);const id=++v.n;let text='';
+  v.qp=new Promise(res=>{const tm=setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];res(null)}},2500);v.jobs[id]={out:s=>{text+=s},done:()=>{clearTimeout(tm);res(text)}};
+    try{v.f.contentWindow.postMessage({vm:1,op:'run',id,line},'*')}catch(e){clearTimeout(tm);delete v.jobs[id];res(null)}}).then(r=>{v.qp=null;return r});return v.qp}
+async function vmCands(q){const v=VM;if(!v||!v.ok||!/^[\w@%+=:,.\/~-]*$/.test(q.wd))return[];
+  if(q.isCmd&&!q.wd.includes('/')){if(!q.wd)return[];if(!v.cmds){const r=await vmQuery("ls $(echo $PATH | tr ':' ' ') 2>/dev/null | sort -u");if(r==null)return[];v.cmds=[...new Set([...r.split(/\s+/).filter(n=>/^[\w.+-]+$/.test(n)),'curl','wget','cd','exit','export','echo'])].sort()}
+    return v.cmds.filter(n=>n.startsWith(q.wd)).slice(0,60)}
+  const r=await vmQuery('ls -1dp -- '+q.wd+'* 2>/dev/null | head -40');return r?r.split('\n').map(t=>t.trim()).filter(Boolean):[]}
 
 /* ---------- Python: real CPython (Pyodide) in a sandboxed frame ---------- */
 let PY=null;
@@ -1394,7 +1421,7 @@ function mkScreen(R,Cn){let g=[],cx=0,cy=0,top=0,bot=R-1,st=0,pa='',sv=[0,0];con
     draw(pre,curEl){const X=Math.min(cx,Cn-1);pre.textContent='';const before=[];for(let r=0;r<cy;r++)before.push(g[r].join('').replace(/\s+$/,''));
       const line=g[cy].join('');pre.append((before.length?before.join('\n')+'\n':'')+line.slice(0,X));curEl.textContent=line[X]||' ';pre.append(curEl);
       const after=[line.slice(X+1).replace(/\s+$/,'')];for(let r=cy+1;r<R;r++)after.push(g[r].join('').replace(/\s+$/,''));pre.append(after.join('\n'))}}}
-async function vmScreen(x,line){if(await vmUp(x))return 1;const v=VM,id=++v.n,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*')}catch(e){}};
+async function vmScreen(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;const v=VM,id=++v.n,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*')}catch(e){}};
   const Cn=clamp(cols(),20,160),pre=el('pre','o scr'),curEl=el('span','scur',' '),bar=el('div','bar');x.blk.append(pre,bar);
   const lh=parseFloat(getComputedStyle(pre).lineHeight)||18,R=clamp(Math.floor((term.clientHeight-pl.offsetHeight-64)/lh),8,50),scr=mkScreen(R,Cn);
   let raf=0,ctrl=false,cb=null;const draw=()=>{raf=0;scr.draw(pre,curEl)},key=t=>post({op:'key',text:t});

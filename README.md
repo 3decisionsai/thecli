@@ -87,6 +87,10 @@ How it is built, and why it is safe:
 - Packages arrive through the same relay as other web requests, as plain `http://` addresses upgraded to HTTPS on the way out, up to 48 MB each. Programs that open their own HTTPS connections (`git clone https://...`, `pip install`) stay offline.
 - `site/vm/full/NOTICE.txt` says how the image was built and lists the licenses.
 
+### Suggestions and completion
+
+Light text after the cursor is a suggestion: the rest of a line typed before, or the completion of the word being typed. Swipe right on a phone, or press Tab or the right arrow at the end of the line, to take it. Tab with several matches lists them. While Linux is on, the names come from the machine itself: its real commands and files, asked for with one short hidden command while the machine is idle. Lines that hold a key or token are never suggested.
+
 ### Screen mode
 
 `vi`, `nano`, `top`, `less` and `man` open on a full screen in either machine. The page draws the screen from the cursor and erase codes the program sends, and a row of buttons gives Esc, Tab, Ctrl and the arrow keys on a phone.
