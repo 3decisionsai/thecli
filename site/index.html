@@ -263,7 +263,8 @@ function histMove(d){const n=S.hist.length;if(!n)return;if(S.hpos<0){if(d<0)retu
    or, while Linux is on, the machine's real commands and files. */
 function cparts(){const pos=inp.selectionStart??inp.value.length,v=inp.value.slice(0,pos),rest=inp.value.slice(pos),wd=/[^\s|;&]*$/.exec(v)[0],before=v.slice(0,v.length-wd.length);
   return{v,rest,wd,before,isCmd:/(^|[|;&]\s*|(^|\s)(sudo|man|which|type|tldr|time|help)\s+)$/.test(before),isPkg:/(^|[|;&]\s*)npx\s+(-y\s+|--yes\s+)?$/.test(before)}}
-async function cands(q){const vm=S.machine==='vm'&&typeof VMPASS!=='undefined'&&!VMPASS.test(q.v);
+const toVm=v=>S.machine==='vm'&&typeof VMPASS!=='undefined'&&(!VMPASS.test(v)||/^\s*download\s/.test(v));
+async function cands(q){const vm=toVm(q.v);
   if(vm)return vmCands(q);
   return q.isPkg?Object.keys(PKGS).filter(n=>n.startsWith(q.wd)).sort():q.isCmd?[...new Set([...Object.keys(CM).filter(n=>!CM[n].hidden),...Object.keys(MACH[S.machine].alias)])].filter(n=>n.startsWith(q.wd)).sort():fsComplete(q.wd)}
 async function complete(){if(gShown){gTake();return}const q=cparts(),val=inp.value,c=await cands(q);if(inp.value!==val||!c||!c.length)return;const{before,wd,rest}=q;
@@ -273,13 +274,13 @@ async function complete(){if(gShown){gTake();return}const q=cparts(),val=inp.val
   const b=el('div','blk');echoLine(b,S.ps,inp.value);b.append(el('div','o',c.map(k=>k.split('/').filter(Boolean).pop()+(k.endsWith('/')?'/':'')).join('  ')));out.append(b);follow(b)}
 /* The light text after the cursor is a suggestion: the rest of a line typed before, or the completion of the word.
    Swipe right, press Tab or press the right arrow at the end of the line to take it. */
-let G=null,gT=0,gShown='';const GFILE=new Set(['files','text filters']),GFILECMD=new Set(['jq','base64','xxd','md5','sha256sum','sha1sum','python','node','js','json','yaml','csv','diff','box']);
+let G=null,gT=0,gShown='';const GFILE=new Set(['files','text filters']),GFILECMD=new Set(['jq','base64','xxd','md5','sha256sum','sha1sum','python','node','js','json','yaml','csv','diff','box','download']);
 function gOK(){return D.activeElement===inp&&!S.reader&&!S.scr&&!S.live&&!S.vmIn&&!S.busy}
 function gSched(){clearTimeout(gT);gT=setTimeout(gMake,S.machine==='vm'?180:40)}
 async function gMake(){const v=inp.value;if(!v.trim()||!gOK()||(inp.selectionStart??v.length)!==v.length){G={v,t:''};redraw();return}
   let t='';for(let i=S.hist.length-1;i>=0&&i>S.hist.length-200;i--){const hl=S.hist[i];if(hl.length>v.length&&hl.startsWith(v)&&mask(hl)===hl){t=hl.slice(v.length);break}}
   /* A word is completed only once it has a first letter, and a file name only after a command that reads files. */
-  const q=cparts(),inVm=S.machine==='vm'&&typeof VMPASS!=='undefined'&&!VMPASS.test(v),c0=CM[((/(?:^|[|;&])\s*([^\s|;&]+)[^|;&]*$/.exec(q.v)||[])[1]||'').toLowerCase()];
+  const q=cparts(),inVm=toVm(v),c0=CM[((/(?:^|[|;&])\s*([^\s|;&]+)[^|;&]*$/.exec(q.v)||[])[1]||'').toLowerCase()];
   const fileOK=inVm||(c0&&(GFILE.has(c0.group)||GFILECMD.has(c0.names[0])));
   if(!t&&q.wd&&(q.isCmd||q.isPkg||fileOK)){let c=null;try{c=await cands(q)}catch(e){}if(inp.value!==v)return;
     if(c&&c.length){let pre=c[0];for(const k of c)while(!k.startsWith(pre))pre=pre.slice(0,-1);/* Several matches with nothing more in common: suggest one only if it was used before. */
@@ -1283,7 +1284,7 @@ C('machine machines','system views','Switch the terminal between machine profile
    and prints what comes back as text. Programs that redraw the whole screen need a full terminal. */
 MACH.vm={label:'Linux VM',desc:'a real Linux running in your tab (BusyBox, about 13 MB to load)',uname:'Linux',os:'real Linux in a sandboxed emulator',alias:{}};
 let VM=null;
-const VMPASS=/^\s*(machine|machines|vm|linux|clear|cls|theme|share|shot|save|v1|v2)\b/;
+const VMPASS=/^\s*(machine|machines|vm|linux|upload|download|clear|cls|theme|share|shot|save|v1|v2)\b/;
 function vmReset(){const v=VM;if(!v)return;VM=null;clearTimeout(v.t);for(const k of Object.keys(v.jobs))v.jobs[k].done({code:130});v.f.remove()}
 W.addEventListener('message',e=>{const v=VM;if(!v||e.source!==v.f.contentWindow||!e.data||e.data.vm!==1)return;const d=e.data,post=m=>v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*');
   if(d.loaded){if(v.full)idb('get',VMKEY).then(b=>b instanceof ArrayBuffer?b:b&&b.arrayBuffer?b.arrayBuffer():null).catch(()=>null).then(st=>{v.restored=!!st;try{v.f.contentWindow.postMessage({vm:1,op:'boot',state:st},'*',st?[st]:[])}catch(e){}});else post({op:'boot'});return}
@@ -1311,7 +1312,7 @@ function idb(op,key,val){return new Promise((res,rej)=>{let r;try{r=indexedDB.op
   r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
     tx.oncomplete=()=>{db.close();res(q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}})}
 async function vmUp(x,full){if(VM&&full!=null&&!!VM.full!==!!full)vmReset();if(VM&&VM.ok)return 0;let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
-  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=7'+(full?'&full=1':'');const v={f,n:0,jobs:{},ok:false,full:!!full,last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
+  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=8'+(full?'&full=1':'');const v={f,n:0,jobs:{},ok:false,full:!!full,last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
     v.ready=new Promise((res,rej)=>{v.res=res;v.rej=rej});v.ready.catch(()=>{});v.alive=()=>{clearTimeout(v.t);if(!v.ok)v.t=setTimeout(()=>v.rej(new Error('the Linux machine stopped loading. Check the connection and run: linux')),90000)};v.alive();VM=v;D.body.append(f)}
   const v=VM;v.note=t=>{if(st)st.textContent=t};
   try{await Promise.race([v.ready,new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}
@@ -1338,7 +1339,7 @@ async function vmLine(t,blk,signal){const x=mkctx(true,null,blk,signal);x.name='
   if(/^\s*help\s*$/.test(t)){x.head('Linux');
     if(VM&&VM.full){x.row('apk add <name>','install a tool, such as python3, git, gcc, htop');x.row('vi, nano, top, less','open on a full screen');x.row('linux save','keep this machine in this browser');x.row('linux forget','delete the kept copy');}
     else{x.row('linux full','a bigger Linux with a package manager (about 25 MB)','linux full');x.row('vi, top, less','open on a full screen');}
-    x.row('curl <address>','web requests, through the rate-limited relay');x.row('exit','back to thecli','exit');x.row('linux off','turn the machine off','linux off');S.status=0;return x.buf.join('\n')}
+    x.row('upload','put a file from this device into Linux','upload');x.row('download <file>','save a file from Linux to this device');x.row('curl <address>','web requests, through the rate-limited relay');x.row('exit','back to thecli','exit');x.row('linux off','turn the machine off','linux off');S.status=0;return x.buf.join('\n')}
   if(SCRRE.test(t)){S.status=await vmScreen(x,t);return ''}
   /* python, pip, npm, npx and node are thecli commands. If the machine has no program of that name, thecli runs the line. */
   const hm=/^\s*(python3?|py|pip3?|npm|npx|node|brandfacts|bfp)(\s|$)/.exec(t);
@@ -1442,6 +1443,43 @@ async function vmScreen(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;c
     x.signal.addEventListener('abort',()=>{if(!v.jobs[id])return;key('\x03');setTimeout(()=>{if(v.jobs[id]){key('q\r');setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];done({})}},1200)}},800)},{once:true});
     post({op:'run',id,raw:true,line:'stty rows '+R+' cols '+Cn+' 2>/dev/null; TERM=vt100 '+String(line).slice(0,MAXIN)+'; stty -echo 2>/dev/null'})});
   S.scr=null;if(raf)cancelAnimationFrame(raf);pre.remove();bar.remove();if(x.signal.aborted)throw new Int();return 0}
+
+/* ---------- files in and out of Linux ---------- */
+/* A file travels over the machine's console as base64 text, in both directions. It never leaves the tab. */
+const FMAX=10*1024*1024,nap=ms=>new Promise(r=>setTimeout(r,ms));
+function b64enc(b){let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
+function vmJob(line,onOut){const v=VM,id=++v.n;let fin;const p=new Promise(done=>{fin=done;v.jobs[id]={out:onOut||(()=>{}),done};try{v.f.contentWindow.postMessage({vm:1,op:'run',id,line},'*')}catch(e){delete v.jobs[id];done({failed:1})}});
+  p.cancel=()=>{if(v.jobs[id]){try{v.f.contentWindow.postMessage({vm:1,op:'key',text:'\x03'},'*')}catch(e){}setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];fin({code:130})}},1500)}};return p}
+function vmFree(x,nm){if(!VM||!VM.ok){x.err(nm+': turn Linux on first. Type: linux');return false}if(Object.keys(VM.jobs).length){x.err(nm+': Linux is busy with another command.');return false}return true}
+async function vmPut(x,name,bytes){if(VM.qp)await VM.qp;if(!vmFree(x,'upload'))return 1;const v=VM,safe=String(name).replace(/[^\w.+-]+/g,'_').replace(/^[-.]+/,'')||'file',key=t=>v.f.contentWindow.postMessage({vm:1,op:'key',text:t},'*');
+  if(v.full){const cwd=String(await vmQuery('pwd')||'').trim();if(/^\/[\w.+\/-]*$/.test(cwd)){const id=++v.n,copy=bytes.slice().buffer;
+      const r=await new Promise(done=>{v.jobs[id]={out(){},done};try{v.f.contentWindow.postMessage({vm:1,op:'put',id,path:(cwd==='/'?'':cwd)+'/'+safe,buf:copy},'*',[copy])}catch(e){delete v.jobs[id];done({failed:1})}});
+      if(r.put){const n=parseInt(String(await vmQuery('wc -c < '+safe)||'').trim(),10);if(n===bytes.length){v.cmds=null;x.print(safe+'  '+num(bytes.length)+' bytes, in the current Linux folder');return 0}}}}
+  /* The console holds about 4,000 characters at a time, so the file goes in small parts and the machine answers "ok" after each one. */
+  let st=null;if(x.tty){st=el('div','o m','');x.blk.append(st);follow(x.blk)}let got='',oks=0,wake=null;
+  const job=vmJob('rm -f '+safe+'; while read -r n && [ "$n" -gt 0 ]; do head -n "$n" | base64 -d >> '+safe+'; echo ok; done; wc -c < '+safe,s=>{got+=s;const k=(got.match(/ok\r?\n/g)||[]).length;if(k>oks){oks=k;if(wake)wake()}});
+  let over=false;job.then(()=>{over=true;if(wake)wake()});x.signal.addEventListener('abort',()=>{job.cancel();if(wake)wake()},{once:true});
+  const text=b64enc(bytes),lines=[];for(let i=0;i<text.length;i+=76)lines.push(text.slice(i,i+76));let sent=0,stalled=false;
+  for(let i=0;i<lines.length&&!x.signal.aborted&&!over;i+=48){const part=lines.slice(i,i+48);key(part.length+'\n'+part.join('\n')+'\n');sent++;
+    if(st)st.textContent='uploading '+safe+': '+Math.round(Math.min(i+48,lines.length)/lines.length*100)+'%';
+    await new Promise(res=>{if(oks>=sent)return res();const tm=setTimeout(()=>{stalled=true;res()},15000);wake=()=>{if(oks>=sent||over||x.signal.aborted){clearTimeout(tm);wake=null;res()}}});if(stalled)break}
+  if(stalled)job.cancel();else if(!x.signal.aborted&&!over)key('0\n');await job;if(st)st.remove();if(x.signal.aborted)throw new Int();v.cmds=null;
+  const n=parseInt((got.match(/(\d+)\s*$/)||[])[1],10);if(n!==bytes.length){x.err('upload: '+safe+' arrived incomplete ('+(isNaN(n)?0:n)+' of '+bytes.length+' bytes). Try again.');return 1}
+  x.print(safe+'  '+num(bytes.length)+' bytes, in the current Linux folder');return 0}
+let dropped=null;
+C('upload','files','Put a file from this device into Linux.',async(a,x)=>{if(!vmFree(x,'upload'))return 1;let files=dropped;dropped=null;
+  if(!files){const fi=el('input','hide');fi.type='file';fi.multiple=true;D.body.append(fi);const b=el('button','b','choose files');b.type='button';b.addEventListener('click',e=>{e.stopPropagation();fi.click()});const bar=el('div','bar');bar.append(b);x.node(bar,'');follow(x.blk);
+    files=await new Promise(res=>{fi.addEventListener('change',()=>res([...fi.files]));fi.addEventListener('cancel',()=>res([]));x.signal.addEventListener('abort',()=>res(null),{once:true});try{fi.click()}catch(e){}});fi.remove();bar.remove();if(files==null)throw new Int()}
+  if(!files.length){x.print('No file chosen.');return 0}let bad=0;
+  const cap=VM.full?FMAX:2*1024*1024;
+  for(const f of files.slice(0,10)){if(f.size>cap){x.err('upload: '+cut(f.name,40)+' is larger than '+(VM.full?'10 MB.':'2 MB. linux full takes files up to 10 MB.'));bad=1;continue}bad=(await vmPut(x,f.name,new Uint8Array(await f.arrayBuffer())))||bad}return bad},{u:'upload'});
+C('download','files','Save a file from Linux to this device.',async(a,x)=>{if(!a.length)return usage(x);if(VM&&VM.qp)await VM.qp;if(!vmFree(x,'download'))return 1;const p=vmq(a[0]),sz=await vmQuery('[ -f '+p+' ] && wc -c < '+p+' || echo none');
+  const n=parseInt(String(sz||'').trim(),10);if(isNaN(n))return x.err('download: '+cut(a[0],60)+' is not a file in Linux.');if(n>FMAX)return x.err('download: that file is larger than 10 MB.');
+  let st=null;if(x.tty){st=el('div','o m','reading '+cut(a[0],40)+' ...');x.blk.append(st);follow(x.blk)}let t='';const job=vmJob('base64 '+p,s=>{t+=s});x.signal.addEventListener('abort',()=>job.cancel(),{once:true});await job;if(st)st.remove();if(x.signal.aborted)throw new Int();
+  let bin;try{bin=atob(t.replace(/[^A-Za-z0-9+/=]/g,''))}catch(e){return x.err('download: the file could not be read.')}const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);
+  if(b.length!==n)return x.err('download: the file arrived incomplete. Try again.');const name=String(a[0]).split('/').filter(Boolean).pop()||'file';download(name,new Blob([b]));x.print('Saved '+name+', '+num(n)+' bytes');return 0},{u:'download <file>'});
+term.addEventListener('dragover',e=>{if(VM&&VM.ok&&e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+term.addEventListener('drop',e=>{if(!VM||!VM.ok||!e.dataTransfer||!e.dataTransfer.files.length)return;e.preventDefault();dropped=[...e.dataTransfer.files];submit('upload')});
 
 /* ---------- system views ---------- */
 const GY='system views';

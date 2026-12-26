@@ -116,6 +116,12 @@ addEventListener('message', e => {
   if (d.op === 'boot') { if (!emu) { try { if (d.state) gunzip(d.state).then(b => boot(b), () => boot(null)); else boot(null); } catch (err) { send({ fail: String(err && err.message || err) }); } } else if (ready) send({ ready: 1 }); return; }
   if (!ready) return;
   if (d.op === 'run') { if (job) { send({ id: d.id, done: 1, busy: 1 }); return; } job = d.id; rawJob = d.raw === true; buf = ''; emu.serial0_send(String(d.line).replace(/[\r\n]+/g, ' ') + '\n'); return; }
+  if (d.op === 'put') {
+    /* The full machine's files live in this frame, so an uploaded file can be written straight into them. */
+    if (!FULL || job || !emu.create_file) { send({ id: d.id, done: 1, failed: 'no direct write' }); return; }
+    emu.create_file(String(d.path), new Uint8Array(d.buf)).then(() => send({ id: d.id, done: 1, put: 1 }), err => send({ id: d.id, done: 1, failed: String(err && err.message || err) }));
+    return;
+  }
   if (d.op === 'save') {
     if (job) { send({ id: d.id, done: 1, busy: 1 }); return; }
     emu.save_state().then(s => gzip(s)).then(b => parent.postMessage({ vm: 1, id: d.id, done: 1, saved: b }, '*', [b]), err => send({ id: d.id, done: 1, failed: String(err && err.message || err) }));

@@ -87,6 +87,10 @@ How it is built, and why it is safe:
 - Packages arrive through the same relay as other web requests, as plain `http://` addresses upgraded to HTTPS on the way out, up to 48 MB each. Programs that open their own HTTPS connections (`git clone https://...`, `pip install`) stay offline.
 - `site/vm/full/NOTICE.txt` says how the image was built and lists the licenses.
 
+### Files in and out
+
+`upload` opens the device's file picker and puts the chosen files into the current Linux folder. On a desktop, dropping a file on the terminal does the same. `download <file>` saves a file from Linux to the device. A file never leaves the tab: in the full Linux it is written straight into the machine's files, and in the small Linux it travels over the machine's console as base64 text in small parts. Sizes: 10 MB in the full Linux, 2 MB in the small one.
+
 ### Suggestions and completion
 
 Light text after the cursor is a suggestion: the rest of a line typed before, or the completion of the word being typed. Swipe right on a phone, or press Tab or the right arrow at the end of the line, to take it. Tab with several matches lists them. While Linux is on, the names come from the machine itself: its real commands and files, asked for with one short hidden command while the machine is idle. Lines that hold a key or token are never suggested.
@@ -151,6 +155,8 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `file <name>` - Guess a file type.
 - `du [-sh] [folder]` - Size of a folder.
 - `df` - Storage summary.
+- `upload` - Put a file from this device into Linux.
+- `download <file>` - Save a file from Linux to this device.
 
 ### text filters
 

@@ -51,6 +51,8 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `file <name>` - Guess a file type.
 - `du [-sh] [folder]` - Size of a folder.
 - `df` - Storage summary.
+- `upload` - Put a file from this device into Linux.
+- `download <file>` - Save a file from Linux to this device.
 
 ## text filters
 
