@@ -61,7 +61,7 @@ How it is built, and why it is safe:
 
 ## Python
 
-`python` runs real CPython 3.14 in the tab through [Pyodide](https://pyodide.org) (MPL-2.0). `python` alone opens a prompt, `python -c "<code>"` runs one line, `python <file>` runs a file from the terminal's file tree, and piped text runs as a script. `pip install <name>` loads a pure Python package from PyPI.
+`python` runs real CPython 3.14 in the tab through [Pyodide](https://pyodide.org) (MPL-2.0). `python` alone opens a prompt, `python -c "<code>"` runs one line, `python <file>` runs a file from the terminal's file tree, and piped text runs as a script. `pip install <name>` loads a pure Python package from PyPI, or a package the Pyodide distribution builds for WebAssembly (PyYAML, cryptography, lxml, Pillow, scipy and others), which comes from the distribution's CDN and is checked against the hash in `pyodide-lock.json`.
 
 - It runs in a Worker inside a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. The page exchanges text messages with it and prints them with `textContent`.
 - A run stops after 30 seconds or on Ctrl+C. Stopping ends the Worker, so the next run starts a fresh Python.

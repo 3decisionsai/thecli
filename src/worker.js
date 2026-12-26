@@ -232,7 +232,7 @@ const boxCsp = o => `default-src 'none'; script-src 'self' ${o} https://esm.sh '
  * started from a data address, so the site's own address is named in the policy. It may fetch
  * its own files and pure Python packages from PyPI.
  */
-const pyCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval' 'unsafe-eval' data: blob:; worker-src data: blob:; connect-src 'self' ${o} https://pypi.org https://files.pythonhosted.org; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
+const pyCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval' 'unsafe-eval' data: blob:; worker-src data: blob:; connect-src 'self' ${o} https://pypi.org https://files.pythonhosted.org https://cdn.jsdelivr.net; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
 const vmCsp = o => `default-src 'none'; script-src 'self' ${o} 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self' ${o}; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`;
 async function framed(request, env, csp, maxAge) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });

@@ -31,7 +31,7 @@ const SETUP = [
 async function boot() {
   postMessage({ stage: 'loading Python ...' });
   if (!loadPyodide) loadPyodide = (await import(${JSON.stringify(BASE + 'pyodide.mjs')})).loadPyodide;
-  py = await loadPyodide({ indexURL: ${JSON.stringify(BASE)}, stdout: s => postMessage({ id: cur, out: s + '\\n' }), stderr: s => postMessage({ id: cur, out: s + '\\n' }) });
+  py = await loadPyodide({ indexURL: ${JSON.stringify(BASE)}, lockFileURL: ${JSON.stringify(BASE + 'pyodide-lock.json?v=4')}, stdout: s => postMessage({ id: cur, out: s + '\\n' }), stderr: s => postMessage({ id: cur, out: s + '\\n' }) });
   py.runPython(SETUP);
 }
 self.onmessage = async e => {
