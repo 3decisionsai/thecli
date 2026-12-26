@@ -56,7 +56,7 @@ C('ip',G5,'Owner, range and country of an address.',async(a,x)=>{const t=a[0];if
 
 /* ---------- curl, ping, http ---------- */
 /* The relay is this site's one small Worker. It passes a request on and returns the answer. It stores and logs nothing. */
-async function relay(req,x){let r;try{r=await get('/relay',x,{type:'res',method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(req),timeout:20000})}catch(e){if(e instanceof Int)throw e;throw new Error('the relay did not answer.')}
+async function relay(req,x){let r;try{r=await get('/relay',x,{type:'res',method:'POST',headers:HOSTED?{'content-type':'application/json','x-thecli-mode':'hosted'}:{'content-type':'application/json'},body:JSON.stringify(req),timeout:20000})}catch(e){if(e instanceof Int)throw e;throw new Error('the relay did not answer.')}
   if(r.status===429)throw new Error('too many requests from this connection. Wait one minute.');
   const st=r.headers.get('x-relay-status');if(!st){let m='';try{m=(await r.json()).error}catch(e){}throw new Error(m||'the relay is available on thecli.ai.')}
   let h={};try{h=JSON.parse(decodeURIComponent(r.headers.get('x-relay-headers')||'%7B%7D'))}catch(e){}

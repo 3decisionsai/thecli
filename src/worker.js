@@ -28,19 +28,21 @@ export class Limiter extends DurableObject {
   }
   async today() {
     const d = new Date().toISOString().slice(0, 10);
-    if (!this.day) this.day = (await this.ctx.storage.get('day')) || { d, n: 0, b: 0, off: false };
-    if (this.day.d !== d) { this.day = { d, n: 0, b: 0, off: false }; this.perDay.clear(); await this.ctx.storage.put('day', this.day); }
+    if (!this.day) this.day = (await this.ctx.storage.get('day')) || { d, n: 0, b: 0, h: 0, off: false };
+    if (this.day.d !== d) { this.day = { d, n: 0, b: 0, h: 0, off: false }; this.perDay.clear(); await this.ctx.storage.put('day', this.day); }
     return this.day;
   }
   async save(force) { if (force || ++this.unsaved >= 25) { this.unsaved = 0; await this.ctx.storage.put('day', this.day); } }
   /* One relay request asks here first. The answers: ok, limit and busy (this minute), mine (this connection's day),
      and rest (the whole site has reached its day's ceiling, so the relay is off until the next UTC day). */
-  async check(key, perKey, total, lim) {
+  async check(key, perKey, total, lim, hosted) {
     const day = await this.today();
     if (day.off) return 'rest';
+    /* Agent mode and embed mode share a smaller day's count, so they can never use up the main page's. */
+    if (hosted && (day.h || 0) >= lim.hostReq) return 'hosted';
     if (day.n >= lim.siteReq || day.b >= lim.siteBytes) { day.off = true; await this.save(true); return 'rest'; }
     const mine = this.perDay.get(key) || { n: 0, b: 0 };
-    if (mine.n >= lim.ipReq || mine.b >= lim.ipBytes) return 'mine';
+    if (mine.n >= (hosted ? lim.hostIpReq : lim.ipReq) || mine.b >= lim.ipBytes) return 'mine';
     const w = Math.floor(Date.now() / 60000);
     if (w !== this.window) { this.window = w; this.total = 0; this.per.clear(); }
     if (this.total >= total) return 'busy';
@@ -51,7 +53,7 @@ export class Limiter extends DurableObject {
     this.per.set(key, n + 1);
     this.total++;
     mine.n++; this.perDay.set(key, mine);
-    day.n++; await this.save(false);
+    day.n++; if (hosted) day.h = (day.h || 0) + 1; await this.save(false);
     return 'ok';
   }
   /* After a response, the bytes it carried are added to both counts. */
@@ -60,7 +62,7 @@ export class Limiter extends DurableObject {
     const mine = this.perDay.get(key); if (mine) mine.b += b;
     day.b += b; await this.save(b > 8 * 1024 * 1024);
   }
-  async status() { const day = await this.today(); return { day: day.d, requests: day.n, bytes: day.b, off: day.off }; }
+  async status() { const day = await this.today(); return { day: day.d, requests: day.n, hosted: day.h || 0, bytes: day.b, off: day.off }; }
 }
 
 const PER_CONNECTION = 30;          // relay requests a minute for one connection
@@ -74,7 +76,8 @@ const BIG_HOSTS = /(^|\.)(alpinelinux\.org|github\.com|githubusercontent\.com|py
 /* A day's ceilings, counted in UTC days. One connection: requests and bytes. The whole site: requests and bytes.
    When the site reaches a ceiling the relay turns itself off until the next day. RELAY = "off" in the Worker's
    settings turns it off by hand. */
-const DAY = { ipReq: 3000, ipBytes: 300 * 1024 * 1024, siteReq: 40000, siteBytes: 20 * 1024 * 1024 * 1024 };
+const DAY = { ipReq: 3000, ipBytes: 300 * 1024 * 1024, siteReq: 40000, siteBytes: 20 * 1024 * 1024 * 1024, hostReq: 4000, hostIpReq: 300 };
+const PER_CONNECTION_HOSTED = 10;   // the same count for agent mode and embed mode (/agent, /embed)
 const RAW_TIMEOUT_MS = 120000;
 const TIMEOUT_MS = 12000;
 const METHODS = new Set(['GET', 'HEAD', 'POST']);
@@ -116,7 +119,9 @@ async function relay(request, env, site, ctx) {
   const meter = env.LIMITER ? env.LIMITER.get(env.LIMITER.idFromName('relay')) : null;
   const spent = n => { if (meter && n > 0) ctx.waitUntil(meter.add(ip, n).catch(() => {})); };
   if (meter) {
-    const verdict = await meter.check(ip, PER_CONNECTION, PER_MINUTE_TOTAL, DAY);
+    const hosted = request.headers.get('x-thecli-mode') === 'hosted';
+    const verdict = await meter.check(ip, hosted ? PER_CONNECTION_HOSTED : PER_CONNECTION, PER_MINUTE_TOTAL, DAY, hosted);
+    if (verdict === 'hosted') return reply(429, 'agent mode and embed mode have reached their limit for today. The main page still works.', { 'retry-after': '3600' });
     if (verdict === 'rest') return reply(503, 'the relay has reached its limit for today. It returns at midnight UTC.', { 'retry-after': '3600' });
     if (verdict === 'mine') return reply(429, 'this connection has reached its limit for today. It resets at midnight UTC.', { 'retry-after': '3600' });
     if (verdict === 'limit') return reply(429, 'too many requests from this connection. Wait one minute.', { 'retry-after': '60' });
@@ -314,11 +319,34 @@ async function vm64(request, env, site) {
   })();
   return new Response(readable, { status: 200, headers: h });
 }
+/*
+ * Agent mode (/agent) and embed mode (/embed) are the same page with tighter headers. The browser itself refuses the
+ * camera, microphone, location and sensors there, whatever the page asks. /embed may sit in a frame on any site;
+ * /agent may not be framed at all. Neither is listed by search engines.
+ */
+const NO_DEVICE = 'camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=(), display-capture=(), clipboard-read=(), clipboard-write=(), fullscreen=(), autoplay=()';
+async function hostedPage(request, env, site, embed) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'this page is read with GET.', { allow: 'GET, HEAD' });
+  const r = await env.ASSETS.fetch(new Request(new URL('/', site.origin), { method: request.method, headers: request.headers }));
+  const h = new Headers(r.headers);
+  h.set('permissions-policy', NO_DEVICE);
+  h.set('x-robots-tag', 'noindex');
+  h.set('cache-control', 'no-cache');
+  if (embed) {
+    const csp = h.get('content-security-policy') || '';
+    h.set('content-security-policy', csp.replace("frame-ancestors 'none'", 'frame-ancestors *'));
+    h.delete('x-frame-options');
+    h.delete('cross-origin-opener-policy');
+  }
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+
 async function framed(request, env, csp, maxAge) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });
   const r = await env.ASSETS.fetch(request);
   const h = new Headers(r.headers);
-  h.set('content-security-policy', csp);
+  /* In embed mode the terminal sits inside another site's page, so its boxes have that site as an ancestor too. */
+  h.set('content-security-policy', new URL(request.url).searchParams.get('embed') === '1' ? csp.replace("frame-ancestors 'self'", 'frame-ancestors *') : csp);
   h.delete('x-frame-options');
   h.delete('cross-origin-opener-policy');
   h.set('access-control-allow-origin', '*');
@@ -332,6 +360,8 @@ async function framed(request, env, csp, maxAge) {
 export default {
   async fetch(request, env, ctx) {
     const site = new URL(request.url);
+    /* One address: www.thecli.ai goes to thecli.ai. */
+    if (site.hostname === 'www.thecli.ai') { site.hostname = 'thecli.ai'; return new Response(null, { status: 301, headers: { location: site.href, 'cache-control': 'public, max-age=86400' } }); }
     if (site.pathname === '/relay') {
       try { return await relay(request, env, site, ctx); } catch { return reply(500, 'the relay could not finish this request.'); }
     }
@@ -339,6 +369,7 @@ export default {
     if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);
     if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
     if (site.pathname === '/linux64' || site.pathname.startsWith('/vm64/')) return vm64(request, env, site);
+    if (site.pathname === '/agent' || site.pathname === '/embed') return hostedPage(request, env, site, site.pathname === '/embed');
     const agentPage = await mobian(request, env, site);
     if (agentPage) return agentPage;
     return env.ASSETS.fetch(request);

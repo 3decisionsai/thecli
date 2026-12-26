@@ -8,6 +8,12 @@ const el=(t,c,x)=>{const e=D.createElement(t);if(c)e.className=c;if(x!=null)e.te
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pad=(s,n)=>String(s).padEnd(n),lpad=(s,n,c=' ')=>String(s).padStart(n,c);
 const MAXIN=500,MAXTEXT=60000;
+/* Agent mode (/agent) and embed mode (/embed): a program, or the page that frames this one, runs commands and reads the output.
+   Both modes run with less than the main page: nothing is saved in the browser, the device is never asked for anything, a line
+   that looks like a key is refused, each command a program starts stops after two minutes, and the relay keeps a smaller count. */
+const MODE=(m=>m?m[1]:'')(/^\/(agent|embed)\/?$/.exec(location.pathname)),HOSTED=!!MODE;
+const HLIM={commandsPerMinute:30,secondsPerCommand:120,inputChars:MAXIN,outputChars:MAXTEXT,saving:false,device:false,keys:false};
+const HOFF=new Set('share shot save install upload download copy'.split(' '));
 const S={env:{USER:'guest',HOME:'/home/guest',PWD:'/home/guest',SHELL:'/bin/cli',TERM:'xterm-256color',LANG:navigator.language||'en-US',PATH:'/bin',HOSTNAME:'thecli',EDITOR:'cat'},
   alias:{ll:'ls -l',la:'ls -a'},hist:[],hpos:-1,draft:'',status:0,live:null,reader:null,ropt:{},raw:null,last:{cmd:'',text:''},t0:Date.now(),scores:{},helps:0,q:Promise.resolve(),ac:null,busy:false,ps:'cli $ ',blk:null};
 class Int extends Error{}
@@ -133,6 +139,7 @@ async function runCmd(argv,x){
   if(S.alias[name]&&!x.noalias){x.noalias=true;return runCmd([...S.alias[name].split(/\s+/).filter(Boolean),...argv.slice(1)],x)}
   const c=Object.prototype.hasOwnProperty.call(CM,name)?CM[name]:null;
   if(!c){x.err('cli: command not found: '+name);return 127}
+  if(HOSTED&&(c.group==='device and sensors'||HOFF.has(c.name))){x.err(name+': this is off in '+MODE+' mode. It works on '+SITE+'.');return 126}
   x.name=name;x.status=0;
   try{const r=await c.fn(argv.slice(1),x);return typeof r==='number'?r:x.status}
   catch(e){if(e instanceof Int)throw e;x.err(name+': '+(e&&e.message||e));return 1}}
@@ -140,7 +147,7 @@ async function capture(line,signal,depth=0){if(depth>3)return '';return runLine(
 
 /* ---------- run a typed line ---------- */
 function sens(t){return /^\s*(jwt|password|passwd|pwgen)\b/.test(t)||mask(t)!==t||/(key|token|secret|passw(or)?d|auth\w*)\s*[=:]/i.test(t)}
-function setAddr(t){try{history.replaceState(null,'',t&&!sens(t)?location.pathname+'?run='+encodeURIComponent(t).replace(/%20/g,'+'):location.pathname)}catch(e){}}
+function setAddr(t){if(HOSTED)return;try{history.replaceState(null,'',t&&!sens(t)?location.pathname+'?run='+encodeURIComponent(t).replace(/%20/g,'+'):location.pathname)}catch(e){}}
 function interrupt(){if(S.ac)S.ac.abort();if(S.live)S.live.stop();if(S.reader){const r=S.reader;S.reader=null;setPS(basePS());r(null)}}
 function submit(line,o){interrupt();S.q=S.q.then(()=>exec(line,o)).catch(e=>console.error(e));return S.q}
 function echoLine(blk,ps,text){const d=el('div','o');d.append(el('span','ps',ps),el('span','c',text));blk.append(d)}
@@ -149,6 +156,7 @@ async function exec(line,{echo=true,addr=true}={}){
   const blk=el('div','blk');out.append(blk);S.blk=blk;
   if(echo)echoLine(blk,basePS(),mask(line));
   follow(blk);if(!t)return;
+  if(HOSTED&&(mask(t)!==t||/(key|token|secret|passw(or)?d|auth\w*)\s*[=:]/i.test(t))){blk.append(el('div','o e','cli: a line that carries a key, token or password is refused in '+MODE+' mode. Use '+SITE+' for that.'));S.status=126;if(!S.reader)setPS(basePS());return}
   if(S.hist[S.hist.length-1]!==t)S.hist.push(t);S.hpos=-1;
   S.helps=t==='help'?S.helps+1:0;
   S.ac=new AbortController();S.busy=true;pl.dataset.busy='1';let text='';

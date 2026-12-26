@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>thecli.ai - a free web terminal</title>
+<title>thecli.ai - a web terminal</title>
 <meta name="description" content="A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with pip, and network tools such as dig, whois and curl. Client side, sandboxed, open source.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="thecli.ai - a free web terminal">
+<meta property="og:title" content="thecli.ai - a web terminal">
 <meta property="og:description" content="A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with pip, and network tools such as dig, whois and curl. Client side, sandboxed, open source.">
 <meta property="og:url" content="https://thecli.ai/">
 <meta property="og:image" content="https://thecli.ai/og.png">
@@ -88,7 +88,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 <div id="sp"></div>
 </div>
 <section id="intro">
-<h1>thecli.ai: a free terminal in your browser</h1>
+<h1>thecli.ai: a terminal in your browser</h1>
 <p>thecli.ai is a free, open source terminal that runs in a browser tab on a phone or a computer. It needs JavaScript. There is no login. Everything runs sandboxed in the tab.</p>
 <h2>What it runs</h2>
 <ul>
@@ -123,6 +123,12 @@ const el=(t,c,x)=>{const e=D.createElement(t);if(c)e.className=c;if(x!=null)e.te
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pad=(s,n)=>String(s).padEnd(n),lpad=(s,n,c=' ')=>String(s).padStart(n,c);
 const MAXIN=500,MAXTEXT=60000;
+/* Agent mode (/agent) and embed mode (/embed): a program, or the page that frames this one, runs commands and reads the output.
+   Both modes run with less than the main page: nothing is saved in the browser, the device is never asked for anything, a line
+   that looks like a key is refused, each command a program starts stops after two minutes, and the relay keeps a smaller count. */
+const MODE=(m=>m?m[1]:'')(/^\/(agent|embed)\/?$/.exec(location.pathname)),HOSTED=!!MODE;
+const HLIM={commandsPerMinute:30,secondsPerCommand:120,inputChars:MAXIN,outputChars:MAXTEXT,saving:false,device:false,keys:false};
+const HOFF=new Set('share shot save install upload download copy'.split(' '));
 const S={env:{USER:'guest',HOME:'/home/guest',PWD:'/home/guest',SHELL:'/bin/cli',TERM:'xterm-256color',LANG:navigator.language||'en-US',PATH:'/bin',HOSTNAME:'thecli',EDITOR:'cat'},
   alias:{ll:'ls -l',la:'ls -a'},hist:[],hpos:-1,draft:'',status:0,live:null,reader:null,ropt:{},raw:null,last:{cmd:'',text:''},t0:Date.now(),scores:{},helps:0,q:Promise.resolve(),ac:null,busy:false,ps:'cli $ ',blk:null};
 class Int extends Error{}
@@ -248,6 +254,7 @@ async function runCmd(argv,x){
   if(S.alias[name]&&!x.noalias){x.noalias=true;return runCmd([...S.alias[name].split(/\s+/).filter(Boolean),...argv.slice(1)],x)}
   const c=Object.prototype.hasOwnProperty.call(CM,name)?CM[name]:null;
   if(!c){x.err('cli: command not found: '+name);return 127}
+  if(HOSTED&&(c.group==='device and sensors'||HOFF.has(c.name))){x.err(name+': this is off in '+MODE+' mode. It works on '+SITE+'.');return 126}
   x.name=name;x.status=0;
   try{const r=await c.fn(argv.slice(1),x);return typeof r==='number'?r:x.status}
   catch(e){if(e instanceof Int)throw e;x.err(name+': '+(e&&e.message||e));return 1}}
@@ -255,7 +262,7 @@ async function capture(line,signal,depth=0){if(depth>3)return '';return runLine(
 
 /* ---------- run a typed line ---------- */
 function sens(t){return /^\s*(jwt|password|passwd|pwgen)\b/.test(t)||mask(t)!==t||/(key|token|secret|passw(or)?d|auth\w*)\s*[=:]/i.test(t)}
-function setAddr(t){try{history.replaceState(null,'',t&&!sens(t)?location.pathname+'?run='+encodeURIComponent(t).replace(/%20/g,'+'):location.pathname)}catch(e){}}
+function setAddr(t){if(HOSTED)return;try{history.replaceState(null,'',t&&!sens(t)?location.pathname+'?run='+encodeURIComponent(t).replace(/%20/g,'+'):location.pathname)}catch(e){}}
 function interrupt(){if(S.ac)S.ac.abort();if(S.live)S.live.stop();if(S.reader){const r=S.reader;S.reader=null;setPS(basePS());r(null)}}
 function submit(line,o){interrupt();S.q=S.q.then(()=>exec(line,o)).catch(e=>console.error(e));return S.q}
 function echoLine(blk,ps,text){const d=el('div','o');d.append(el('span','ps',ps),el('span','c',text));blk.append(d)}
@@ -264,6 +271,7 @@ async function exec(line,{echo=true,addr=true}={}){
   const blk=el('div','blk');out.append(blk);S.blk=blk;
   if(echo)echoLine(blk,basePS(),mask(line));
   follow(blk);if(!t)return;
+  if(HOSTED&&(mask(t)!==t||/(key|token|secret|passw(or)?d|auth\w*)\s*[=:]/i.test(t))){blk.append(el('div','o e','cli: a line that carries a key, token or password is refused in '+MODE+' mode. Use '+SITE+' for that.'));S.status=126;if(!S.reader)setPS(basePS());return}
   if(S.hist[S.hist.length-1]!==t)S.hist.push(t);S.hpos=-1;
   S.helps=t==='help'?S.helps+1:0;
   S.ac=new AbortController();S.busy=true;pl.dataset.busy='1';let text='';
@@ -716,7 +724,7 @@ C('ip',G5,'Owner, range and country of an address.',async(a,x)=>{const t=a[0];if
 
 /* ---------- curl, ping, http ---------- */
 /* The relay is this site's one small Worker. It passes a request on and returns the answer. It stores and logs nothing. */
-async function relay(req,x){let r;try{r=await get('/relay',x,{type:'res',method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(req),timeout:20000})}catch(e){if(e instanceof Int)throw e;throw new Error('the relay did not answer.')}
+async function relay(req,x){let r;try{r=await get('/relay',x,{type:'res',method:'POST',headers:HOSTED?{'content-type':'application/json','x-thecli-mode':'hosted'}:{'content-type':'application/json'},body:JSON.stringify(req),timeout:20000})}catch(e){if(e instanceof Int)throw e;throw new Error('the relay did not answer.')}
   if(r.status===429)throw new Error('too many requests from this connection. Wait one minute.');
   const st=r.headers.get('x-relay-status');if(!st){let m='';try{m=(await r.json()).error}catch(e){}throw new Error(m||'the relay is available on thecli.ai.')}
   let h={};try{h=JSON.parse(decodeURIComponent(r.headers.get('x-relay-headers')||'%7B%7D'))}catch(e){}
@@ -1373,7 +1381,7 @@ C('x tweet',GX,'Read a post or a profile on X.',async(a,x)=>{const s=(a[0]||'').
 const PATHN=location.pathname.replace(/\/+$/,''),GB='node box';
 let BOX=null;
 function boxReset(){const b=BOX;if(!b)return;BOX=null;clearTimeout(b.t);for(const k of Object.keys(b.jobs))b.jobs[k].done({code:130});b.f.remove()}
-function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=12';
+function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=12'+(MODE==='embed'?'&embed=1':'');
   const b={f,n:0,jobs:{}};b.ready=new Promise((res,rej)=>{b.res=res;b.t=setTimeout(()=>{rej(new Error('the Node box did not start.'));if(BOX===b)boxReset()},40000)});b.ready.catch(()=>{});BOX=b;D.body.append(f);return b.ready}
 W.addEventListener('message',e=>{const b=BOX;if(!b||e.source!==b.f.contentWindow||!e.data||e.data.box!==1)return;const d=e.data;if(d.ready){clearTimeout(b.t);b.res();return}const j=b.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete b.jobs[d.id];j.done(d)}});
 const ansi=s=>String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').replace(/\r(?!\n)/g,'\n');
@@ -1445,7 +1453,7 @@ async function vmNet(v,d){const post=(m,tr)=>{try{v.f.contentWindow.postMessage(
   let method=String(d.method||'GET').toUpperCase();if(!['GET','HEAD','POST'].includes(method))return fail(405,'This machine sends GET, HEAD and POST web requests.');
   const hd={};for(const k of Object.keys(d.headers||{}).slice(0,20))if(!/^(host|connection|content-length|accept-encoding)$/i.test(k))hd[k]=String(d.headers[k]).slice(0,2000);let body=typeof d.body==='string'?d.body:undefined,body64=d.bodyBuf instanceof ArrayBuffer&&d.bodyBuf.byteLength<=700000?b64enc(new Uint8Array(d.bodyBuf)):undefined;
   try{for(let hop=0;hop<6;hop++){if(u.protocol==='http:'){u.protocol='https:';if(u.port==='80')u.port=''}
-      const r=await fetch('/relay',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({url:u.href,method,headers:hd,body:method==='POST'&&!body64?body:undefined,body64:method==='POST'?body64:undefined,raw:true}),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
+      const r=await fetch('/relay',{method:'POST',headers:HOSTED?{'content-type':'application/json','x-thecli-mode':'hosted'}:{'content-type':'application/json'},body:JSON.stringify({url:u.href,method,headers:hd,body:method==='POST'&&!body64?body:undefined,body64:method==='POST'?body64:undefined,raw:true}),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
       const st=r.headers.get('x-relay-status');if(!st){let m='';try{m=(await r.json()).error}catch(e){}return fail(r.status===429?429:502,m||'The relay is available on thecli.ai.')}
       let h={};try{h=JSON.parse(decodeURIComponent(r.headers.get('x-relay-headers')||'%7B%7D'))}catch(e){}
       if(+st>=300&&+st<400&&h.location&&hop<5){try{u=new URL(h.location,u.href)}catch(e){return fail(502,'The address redirected to a place this machine cannot read.')}if(+st===303){method='GET';body=undefined;body64=undefined}await r.arrayBuffer();continue}
@@ -1454,11 +1462,11 @@ async function vmNet(v,d){const post=(m,tr)=>{try{v.f.contentWindow.postMessage(
 /* What the full machine keeps between visits lives in this browser's own storage, under the site's name. */
 /* Saved machines are kept under vm3:<kind>:<name>. A small list of their sizes and dates is kept beside them. */
 const vkey=(kind,name)=>'vm3:'+kind+':'+name,VMETA='vm3:list',VAUTO='vm3:autosave',SNAME=/^[a-z0-9][a-z0-9_-]{0,23}$/;
-function idb(op,key,val){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('thecli',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
+function idb(op,key,val){if(HOSTED)return Promise.reject(new Error('saving is off in '+MODE+' mode'));return new Promise((res,rej)=>{let r;try{r=indexedDB.open('thecli',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
   r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
     tx.oncomplete=()=>{db.close();res(q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}})}
 async function vmUp(x,kind,name){if(kind===true)kind='full';if(VM&&kind&&(VM.kind!==kind||(name&&VM.name!==name)))vmReset();if(VM&&VM.ok)return 0;kind=kind||(VM?VM.kind:'small');const full=kind!=='small';let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
-  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=12'+(full?'&full=1':'')+(kind==='big'?'&mem=512':'');const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,kind,name:name||'main',last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
+  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=12'+(full?'&full=1':'')+(kind==='big'?'&mem=512':'')+(MODE==='embed'?'&embed=1':'');const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,kind,name:name||'main',last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
     v.ready=new Promise((res,rej)=>{v.res=res;v.rej=rej});v.ready.catch(()=>{});v.alive=()=>{clearTimeout(v.t);if(!v.ok)v.t=setTimeout(()=>v.rej(new Error('the Linux machine stopped loading. Check the connection and run: linux')),90000)};v.alive();VM=v;D.body.append(f)}
   const v=VM;v.note=t=>{if(st)st.textContent=t};
   try{await Promise.race([v.ready,new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}
@@ -1555,7 +1563,7 @@ W.addEventListener('message',e=>{const p=PY;if(!p||e.source!==p.f.contentWindow|
   if(d.loaded){clearTimeout(p.t);p.res();return}if(d.stage){p.note(cut(String(d.stage),60));return}
   if(d.fail){for(const k of Object.keys(p.jobs)){const j=p.jobs[k];delete p.jobs[k];j.out('Python could not start in this browser.\n');j.done({code:1})}return}
   const j=p.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete p.jobs[d.id];j.done(d)}});
-function pyUp(){if(PY)return PY.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','python box');f.src='/py/py?v=5';
+function pyUp(){if(PY)return PY.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','python box');f.src='/py/py?v=5'+(MODE==='embed'?'&embed=1':'');
   const p={f,n:0,jobs:{},note(){}};p.ready=new Promise((res,rej)=>{p.res=res;p.t=setTimeout(()=>{rej(new Error('the Python box did not start.'));if(PY===p)pyReset()},40000)});p.ready.catch(()=>{});PY=p;D.body.append(f);return p.ready}
 async function pyRun(x,msg,ms){let st=null;if(x.tty){st=el('div','o m','');x.blk.append(st);follow(x.blk)}
   try{await Promise.race([pyUp(),new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}catch(e){if(st)st.remove();if(e instanceof Int)throw e;x.err(x.name+': '+e.message);return 1}
@@ -1845,7 +1853,7 @@ C('try','start','Six things to try, with no commands to learn.',async(a,x)=>{con
   if(k==='games')return x.run(['games']);
   /* try medicine advil runs at once; try medicine alone asks. */
   let w=a.slice(1);if(!w.length){const v=await x.read(t[2]);if(v==null)return 130;w=(v.trim()||t[4]).split(/\s+/)}x.mute('This ran: '+t[3]+' '+w.join(' '));return x.run([t[3],...w])},{u:'try [weather|flight|medicine|stock|qr|games] [words]'});
-function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
+function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);if(HOSTED)return hostScreen(x);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
   x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
@@ -1857,7 +1865,50 @@ if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
 const LINKOK=new Set('home try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
 function linkOk(line){if(/[`]|\$\(/.test(line))return false;for(const part of line.split(/\|\||&&|[|;\n]/)){const w=part.trim().split(/\s+/);if(!w[0])return false;const c=CM[w[0].toLowerCase()];if(!c)return false;
     if(c.name==='npx'){if(!(w[1]&&Object.prototype.hasOwnProperty.call(PKGS,w[1])))return false}else if(!LINKOK.has(c.name))return false}return true}
-if(Q){const q=Q.slice(0,MAXIN);
+/* ---------- agent mode and embed mode ---------- */
+/* A program starts a command with hostRun and gets the text it printed. One command at a time, thirty a minute, two minutes each. */
+let hTimes=[],hBusy=false;
+function hState(s){D.documentElement.dataset.state=s}
+function hostRun(line){return new Promise((res,rej)=>{
+  if(typeof line!=='string'||!line.trim())return rej(new Error('give one command as text.'));
+  if(line.length>MAXIN)return rej(new Error('a command is at most '+MAXIN+' characters.'));
+  if(hBusy||S.busy||S.live||S.reader)return rej(new Error('busy: one command runs at a time. Wait for the result or send stop.'));
+  const now=Date.now();hTimes=hTimes.filter(t=>now-t<60000);
+  if(hTimes.length>=HLIM.commandsPerMinute)return rej(new Error('limit: '+HLIM.commandsPerMinute+' commands a minute.'));
+  hTimes.push(now);hBusy=true;hState('busy');let late=false;
+  const tm=setTimeout(()=>{late=true;interrupt()},HLIM.secondsPerCommand*1000);
+  submit(line,{addr:false}).then(()=>{clearTimeout(tm);const blk=S.blk;
+    let t=blk?[...blk.children].slice(1).map(n=>n.innerText!=null?n.innerText:n.textContent).join('\n').replace(/\u00a0/g,' ').trimEnd():'';
+    if(late&&blk)blk.append(el('div','o m','Stopped after '+HLIM.secondsPerCommand+' seconds.'));
+    const cut=t.length>MAXTEXT;if(cut)t=t.slice(0,MAXTEXT);
+    hBusy=false;hState('ready');res({command:line.trim(),output:t,status:late?124:S.status,ms:Date.now()-now,timedOut:late,truncated:cut})})})}
+function hostInput(t){if(!S.reader&&!S.vmIn)return false;setVal(String(t).slice(0,MAXIN));enter();return true}
+function hostScreen(x){
+  if(MODE==='agent'){x.head('thecli.ai agent mode');x.print('A program drives this page and reads what each command prints.');
+    x.print("In the page:  await thecli.run('uname -a')  returns {command, output, status, ms}.");
+    x.print('By address:   '+SITE+'/agent?run=uname+-a  runs on open. <html data-state> reads ready or busy.');
+    x.mute('Limits: '+HLIM.commandsPerMinute+' commands a minute, '+HLIM.secondsPerCommand+' seconds each, nothing saved, no device access, no keys.');x.link(SITE+'/cli.md',SITE+'/cli.md','Guide: ');return}
+  const framed=W.parent!==W;let by='';try{by=(location.ancestorOrigins&&location.ancestorOrigins[0])||(D.referrer?new URL(D.referrer).origin:'')}catch(e){}
+  if(framed){x.head('thecli.ai, inside '+(by||'another site'));x.print('That site can run commands here and read what they print.');
+    x.mute('Keys and passwords are refused here, nothing is saved, and the device is never asked for anything.')}
+  else{x.head('thecli.ai embed mode');x.print('Put this terminal in any page:');x.print('  <iframe src="'+SITE+'/embed" style="width:100%;height:420px;border:0"></iframe>');
+    x.print("Run a command from that page:  frame.contentWindow.postMessage({thecli:1,id:1,run:'uname -a'},'"+SITE+"')");x.print('The answer arrives as a message: {thecli:1,id:1,type:"result",output,status}.');
+    x.mute('Limits: '+HLIM.commandsPerMinute+' commands a minute, '+HLIM.secondsPerCommand+' seconds each, nothing saved, no device access, no keys.')}
+  x.link('Full terminal: '+SITE,SITE);x.btns([['help'],['try'],['linux'],['python']])}
+if(HOSTED)hState('ready');
+if(MODE==='agent')try{Object.defineProperty(W,'thecli',{value:Object.freeze({version:1,mode:'agent',limits:Object.freeze(HLIM),run:hostRun,input:hostInput,stop(){interrupt()},state(){return D.documentElement.dataset.state}})})}catch(e){}
+if(MODE==='embed'&&W.parent!==W){
+  /* Only the page that frames this one is heard, and it gets back only the result of a command it sent. */
+  W.addEventListener('message',ev=>{if(ev.source!==W.parent)return;const d=ev.data;if(!d||typeof d!=='object'||d.thecli!==1)return;
+    const id=typeof d.id==='string'||typeof d.id==='number'?d.id:null,to=ev.origin&&ev.origin!=='null'?ev.origin:'*';
+    const back=m=>{try{W.parent.postMessage(Object.assign({thecli:1,id},m),to)}catch(e){}};
+    if(typeof d.run==='string')hostRun(d.run).then(r=>back(Object.assign({type:'result'},r)),e=>back({type:'error',error:String(e&&e.message||e)}));
+    else if(d.stop===true){interrupt();back({type:'stopped'})}
+    else if(typeof d.input==='string')back({type:'input',taken:hostInput(d.input)});
+    else if(d.limits===true)back({type:'limits',limits:HLIM})});
+  try{W.parent.postMessage({thecli:1,type:'ready',mode:'embed',limits:HLIM},'*')}catch(e){}}
+if(Q&&HOSTED){hostRun(Q.slice(0,MAXIN)).catch(e=>{const blk=el('div','blk');out.append(blk);blk.append(el('div','o e','cli: '+e.message))})}
+else if(Q){const q=Q.slice(0,MAXIN);
   if(linkOk(q)){S.linkRun=true;const off=()=>{S.linkRun=false};W.addEventListener('keydown',off,{once:true,capture:true});W.addEventListener('pointerdown',off,{once:true,capture:true});submit(q);
     setTimeout(()=>{if(S.linkRun&&(S.busy||S.live)){interrupt();const blk=el('div','blk');out.append(blk);mkctx(true,null,blk,new AbortController().signal).mute('Stopped after one minute. Run it again to continue.')}S.linkRun=false},60000)}
   else{const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);x.mute('This link carries a command. It runs when you press Enter or tap run.');x.btns([['run',q]]);setVal(q)}}

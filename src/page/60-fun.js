@@ -127,7 +127,7 @@ C('try','start','Six things to try, with no commands to learn.',async(a,x)=>{con
   if(k==='games')return x.run(['games']);
   /* try medicine advil runs at once; try medicine alone asks. */
   let w=a.slice(1);if(!w.length){const v=await x.read(t[2]);if(v==null)return 130;w=(v.trim()||t[4]).split(/\s+/)}x.mute('This ran: '+t[3]+' '+w.join(' '));return x.run([t[3],...w])},{u:'try [weather|flight|medicine|stock|qr|games] [words]'});
-function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
+function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);if(HOSTED)return hostScreen(x);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
   x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
@@ -139,7 +139,50 @@ if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
 const LINKOK=new Set('home try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
 function linkOk(line){if(/[`]|\$\(/.test(line))return false;for(const part of line.split(/\|\||&&|[|;\n]/)){const w=part.trim().split(/\s+/);if(!w[0])return false;const c=CM[w[0].toLowerCase()];if(!c)return false;
     if(c.name==='npx'){if(!(w[1]&&Object.prototype.hasOwnProperty.call(PKGS,w[1])))return false}else if(!LINKOK.has(c.name))return false}return true}
-if(Q){const q=Q.slice(0,MAXIN);
+/* ---------- agent mode and embed mode ---------- */
+/* A program starts a command with hostRun and gets the text it printed. One command at a time, thirty a minute, two minutes each. */
+let hTimes=[],hBusy=false;
+function hState(s){D.documentElement.dataset.state=s}
+function hostRun(line){return new Promise((res,rej)=>{
+  if(typeof line!=='string'||!line.trim())return rej(new Error('give one command as text.'));
+  if(line.length>MAXIN)return rej(new Error('a command is at most '+MAXIN+' characters.'));
+  if(hBusy||S.busy||S.live||S.reader)return rej(new Error('busy: one command runs at a time. Wait for the result or send stop.'));
+  const now=Date.now();hTimes=hTimes.filter(t=>now-t<60000);
+  if(hTimes.length>=HLIM.commandsPerMinute)return rej(new Error('limit: '+HLIM.commandsPerMinute+' commands a minute.'));
+  hTimes.push(now);hBusy=true;hState('busy');let late=false;
+  const tm=setTimeout(()=>{late=true;interrupt()},HLIM.secondsPerCommand*1000);
+  submit(line,{addr:false}).then(()=>{clearTimeout(tm);const blk=S.blk;
+    let t=blk?[...blk.children].slice(1).map(n=>n.innerText!=null?n.innerText:n.textContent).join('\n').replace(/\u00a0/g,' ').trimEnd():'';
+    if(late&&blk)blk.append(el('div','o m','Stopped after '+HLIM.secondsPerCommand+' seconds.'));
+    const cut=t.length>MAXTEXT;if(cut)t=t.slice(0,MAXTEXT);
+    hBusy=false;hState('ready');res({command:line.trim(),output:t,status:late?124:S.status,ms:Date.now()-now,timedOut:late,truncated:cut})})})}
+function hostInput(t){if(!S.reader&&!S.vmIn)return false;setVal(String(t).slice(0,MAXIN));enter();return true}
+function hostScreen(x){
+  if(MODE==='agent'){x.head('thecli.ai agent mode');x.print('A program drives this page and reads what each command prints.');
+    x.print("In the page:  await thecli.run('uname -a')  returns {command, output, status, ms}.");
+    x.print('By address:   '+SITE+'/agent?run=uname+-a  runs on open. <html data-state> reads ready or busy.');
+    x.mute('Limits: '+HLIM.commandsPerMinute+' commands a minute, '+HLIM.secondsPerCommand+' seconds each, nothing saved, no device access, no keys.');x.link(SITE+'/cli.md',SITE+'/cli.md','Guide: ');return}
+  const framed=W.parent!==W;let by='';try{by=(location.ancestorOrigins&&location.ancestorOrigins[0])||(D.referrer?new URL(D.referrer).origin:'')}catch(e){}
+  if(framed){x.head('thecli.ai, inside '+(by||'another site'));x.print('That site can run commands here and read what they print.');
+    x.mute('Keys and passwords are refused here, nothing is saved, and the device is never asked for anything.')}
+  else{x.head('thecli.ai embed mode');x.print('Put this terminal in any page:');x.print('  <iframe src="'+SITE+'/embed" style="width:100%;height:420px;border:0"></iframe>');
+    x.print("Run a command from that page:  frame.contentWindow.postMessage({thecli:1,id:1,run:'uname -a'},'"+SITE+"')");x.print('The answer arrives as a message: {thecli:1,id:1,type:"result",output,status}.');
+    x.mute('Limits: '+HLIM.commandsPerMinute+' commands a minute, '+HLIM.secondsPerCommand+' seconds each, nothing saved, no device access, no keys.')}
+  x.link('Full terminal: '+SITE,SITE);x.btns([['help'],['try'],['linux'],['python']])}
+if(HOSTED)hState('ready');
+if(MODE==='agent')try{Object.defineProperty(W,'thecli',{value:Object.freeze({version:1,mode:'agent',limits:Object.freeze(HLIM),run:hostRun,input:hostInput,stop(){interrupt()},state(){return D.documentElement.dataset.state}})})}catch(e){}
+if(MODE==='embed'&&W.parent!==W){
+  /* Only the page that frames this one is heard, and it gets back only the result of a command it sent. */
+  W.addEventListener('message',ev=>{if(ev.source!==W.parent)return;const d=ev.data;if(!d||typeof d!=='object'||d.thecli!==1)return;
+    const id=typeof d.id==='string'||typeof d.id==='number'?d.id:null,to=ev.origin&&ev.origin!=='null'?ev.origin:'*';
+    const back=m=>{try{W.parent.postMessage(Object.assign({thecli:1,id},m),to)}catch(e){}};
+    if(typeof d.run==='string')hostRun(d.run).then(r=>back(Object.assign({type:'result'},r)),e=>back({type:'error',error:String(e&&e.message||e)}));
+    else if(d.stop===true){interrupt();back({type:'stopped'})}
+    else if(typeof d.input==='string')back({type:'input',taken:hostInput(d.input)});
+    else if(d.limits===true)back({type:'limits',limits:HLIM})});
+  try{W.parent.postMessage({thecli:1,type:'ready',mode:'embed',limits:HLIM},'*')}catch(e){}}
+if(Q&&HOSTED){hostRun(Q.slice(0,MAXIN)).catch(e=>{const blk=el('div','blk');out.append(blk);blk.append(el('div','o e','cli: '+e.message))})}
+else if(Q){const q=Q.slice(0,MAXIN);
   if(linkOk(q)){S.linkRun=true;const off=()=>{S.linkRun=false};W.addEventListener('keydown',off,{once:true,capture:true});W.addEventListener('pointerdown',off,{once:true,capture:true});submit(q);
     setTimeout(()=>{if(S.linkRun&&(S.busy||S.live)){interrupt();const blk=el('div','blk');out.append(blk);mkctx(true,null,blk,new AbortController().signal).mute('Stopped after one minute. Run it again to continue.')}S.linkRun=false},60000)}
   else{const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);x.mute('This link carries a command. It runs when you press Enter or tap run.');x.btns([['run',q]]);setVal(q)}}

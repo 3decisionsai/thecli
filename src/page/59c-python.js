@@ -6,7 +6,7 @@ W.addEventListener('message',e=>{const p=PY;if(!p||e.source!==p.f.contentWindow|
   if(d.loaded){clearTimeout(p.t);p.res();return}if(d.stage){p.note(cut(String(d.stage),60));return}
   if(d.fail){for(const k of Object.keys(p.jobs)){const j=p.jobs[k];delete p.jobs[k];j.out('Python could not start in this browser.\n');j.done({code:1})}return}
   const j=p.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete p.jobs[d.id];j.done(d)}});
-function pyUp(){if(PY)return PY.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','python box');f.src='/py/py?v=5';
+function pyUp(){if(PY)return PY.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','python box');f.src='/py/py?v=5'+(MODE==='embed'?'&embed=1':'');
   const p={f,n:0,jobs:{},note(){}};p.ready=new Promise((res,rej)=>{p.res=res;p.t=setTimeout(()=>{rej(new Error('the Python box did not start.'));if(PY===p)pyReset()},40000)});p.ready.catch(()=>{});PY=p;D.body.append(f);return p.ready}
 async function pyRun(x,msg,ms){let st=null;if(x.tty){st=el('div','o m','');x.blk.append(st);follow(x.blk)}
   try{await Promise.race([pyUp(),new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}catch(e){if(st)st.remove();if(e instanceof Int)throw e;x.err(x.name+': '+e.message);return 1}

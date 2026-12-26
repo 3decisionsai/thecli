@@ -263,3 +263,29 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 These print "These sample files stay fixed. Type linux for a real shell where this runs.":
 
 `rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
+
+## For agents and other sites
+
+Agent mode: open https://thecli.ai/agent in a browser you control. It is the same terminal, built to be driven by a program.
+
+- In the page, `await thecli.run('uname -a')` returns `{command, output, status, ms, timedOut, truncated}`.
+- `https://thecli.ai/agent?run=uname+-a` runs the command on open. `<html data-state>` reads `ready` or `busy`.
+- `thecli.input(text)` answers a question a command asks. `thecli.stop()` stops the running command.
+
+Embed mode: put the terminal in any page and drive it with messages.
+
+```html
+<iframe id="cli" src="https://thecli.ai/embed" style="width:100%;height:420px;border:0"></iframe>
+<script>
+const cli = document.getElementById('cli');
+addEventListener('message', e => {
+  if (e.origin !== 'https://thecli.ai' || !e.data || e.data.thecli !== 1) return;
+  if (e.data.type === 'ready') cli.contentWindow.postMessage({ thecli: 1, id: 1, run: 'uname -a' }, 'https://thecli.ai');
+  if (e.data.type === 'result') console.log(e.data.output);
+});
+</script>
+```
+
+Messages to the frame: `{thecli:1, id, run}`, `{thecli:1, id, input}`, `{thecli:1, id, stop:true}`. Answers carry the same `id` and a `type`: `ready`, `result`, `error`, `input` or `stopped`.
+
+Limits in both modes: 30 commands a minute, one at a time, 120 seconds each, 500 characters in, 60,000 characters out. Nothing is saved in the browser. The camera, microphone, location, sensors, sound, clipboard, downloads and uploads are off. A line that carries a key, token or password is refused. Web requests through the relay have a smaller daily count than the main page. Both modes need a browser that runs JavaScript.
