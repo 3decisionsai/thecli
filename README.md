@@ -1,3 +1,5 @@
+<img src="site/icon-512.png" width="96" height="96" alt="thecli logo">
+
 # thecli.ai
 
 A terminal in a browser tab. Runs a real Linux shell, Node with npm, Python with pip, and network tools such as dig, whois and curl. Client side, sandboxed, open source. Live at https://thecli.ai

@@ -65,7 +65,6 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 #in::selection{background:transparent;color:transparent}
 #sp{height:45vh}
 #gh{color:var(--mu)}
-.logo{display:flex;align-items:center;gap:10px;font-size:28px;font-weight:700;line-height:1;padding:6px 0}.logo svg{flex:none}
 .sb{color:var(--hi);font-weight:600}.sd{color:var(--mu)}.sr{background:var(--fg);color:var(--bg)}
 .scr{margin:0;white-space:pre;overflow:hidden;font:inherit;color:var(--fg)}.scur{background:var(--hi);color:var(--bg)}button.b.on{background:var(--hi);color:var(--bg)}
 @media (pointer:coarse){#term{cursor:pointer;-webkit-tap-highlight-color:transparent}}
@@ -1662,13 +1661,8 @@ C('hello hi hey','hidden','Say hello.',(a,x)=>x.print('Hello. Type help to see w
 for(const k of Object.keys(CM))if(!CM[k].hidden||/^(sudo|vim|exit|make|git)$/.test(k))FS.bin[k]='#!/bin/cli\n# built-in command: '+CM[k].name+'\n# '+CM[k].desc+'\n';
 C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecli.ai commands','','Every command runs in the browser tab. Linux, Node and Python run in sandboxes there, in memory.',''];for(const g of GR){if(g==='hidden')continue;o.push('## '+g,'');const seen=new Set();for(const k of Object.keys(CM)){const c=CM[k];if(c.group!==g||c.hidden||seen.has(c.name))continue;seen.add(c.name);o.push('- `'+(c.u||c.name)+'` - '+c.desc)}o.push('')}
   o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## names that point to linux','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Runs in linux.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
-/* The logo is the site's icon, the prompt mark, drawn in the text colour beside the name. */
-function logoMark(){const NS='http://www.w3.org/2000/svg',d=el('div','o h logo'),sv=D.createElementNS(NS,'svg'),p=D.createElementNS(NS,'path'),r=D.createElementNS(NS,'rect');
-  sv.setAttribute('viewBox','4 7 24 18');sv.setAttribute('width','44');sv.setAttribute('height','33');sv.setAttribute('aria-hidden','true');
-  p.setAttribute('d','M7 10l7 6-7 6');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','3');p.setAttribute('fill','none');
-  for(const [k,v] of [['x','16'],['y','20'],['width','9'],['height','3'],['fill','currentColor']])r.setAttribute(k,v);sv.append(p,r);
-  d.setAttribute('role','img');d.setAttribute('aria-label','thecli');d.append(sv,el('span','',"thecli"));return d}
-function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);x.node(logoMark());x.print('');
+const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
+function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
   x.btns([['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['snake'],['about']])}
