@@ -4,7 +4,7 @@ A free, open source web terminal. Live at https://thecli.ai
 
 It is one page that looks and works like a real terminal. It accepts standard terminal commands, pipes and operators, boots a real Linux, runs Node and Python, and adds network tools, device and sensor views, live data, developer tools and games. It works on a phone and on a desktop.
 
-- **Sandboxed.** A real Linux, a Node box and Python run in sandboxes inside the tab. There you can create, edit and delete files and install packages. All of it lives in the tab's memory and is gone when the tab closes. Your device stays as it is.
+- **Sandboxed.** A real Linux, a Node box and Python run in sandboxes inside the tab. There you can create, edit and delete files and install packages. All of it lives in the tab's memory, and `linux save` keeps the full Linux in the browser's own storage. Your device stays as it is.
 - **Free.** No login, no payment, no ads, no cookies and no tracking.
 - **In your browser.** Every command runs in the browser tab. History lives in the tab only.
 - **Open source.** MIT license.
