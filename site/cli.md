@@ -166,7 +166,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
 - `command | copy` - Put piped output on the clipboard.
 - `python [-c "<code>"] [file]` - Real Python, in a sandboxed box in this tab.
-- `pip install <name>` - Install a pure Python package into the Python box.
+- `pip install <name>` - Install a Python package in this tab.
 
 ## time
 

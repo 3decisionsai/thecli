@@ -61,12 +61,19 @@ How it is built, and why it is safe:
 
 ## Python
 
-`python` runs real CPython 3.14 in the tab through [Pyodide](https://pyodide.org) (MPL-2.0). `python` alone opens a prompt, `python -c "<code>"` runs one line, `python <file>` runs a file from the terminal's file tree, and piped text runs as a script. `pip install <name>` loads a pure Python package from PyPI.
+`python` runs real CPython 3.14 in the tab through [Pyodide](https://pyodide.org) (MPL-2.0). `python` alone opens a prompt, `python -c "<code>"` runs one line, `python <file>` runs a file from the terminal's file tree, and piped text runs as a script. `pip install <name>` installs a package in the Python box.
 
 - It runs in a Worker inside a frame with `sandbox="allow-scripts"`, so it has its own empty origin and cannot read the terminal page. The page exchanges text messages with it and prints them with `textContent`.
-- A run stops after 30 seconds or on Ctrl+C. Stopping ends the Worker, so the next run starts a fresh Python.
+- A run stops after 30 seconds or on Ctrl+C. Package installs have up to 120 seconds. Stopping ends the Worker, so the next run starts a fresh Python.
 - The files are in `site/py/`, about 13 MB (about 5 MB over the wire), loaded only when `python` or `pip` is first used. `site/py/NOTICE.txt` lists each file, its license and where it comes from.
-- Packages are installed into the tab's memory only. `pip install numpy` and `pip install pandas` load the browser builds kept in `site/py/` (about 8 MB, fetched only then). Other packages with compiled parts need a build made for the browser.
+- Packages are installed into the tab's memory only. `pip install numpy` and `pip install pandas` load the browser builds kept in `site/py/` (about 8 MB, fetched only then). Other packages in the Pyodide lockfile, including `requests`, load from the matching Pyodide release on jsDelivr with the lockfile's integrity checks. For packages outside the lockfile, micropip looks for compatible wheels on PyPI. Native code needs a browser build.
+
+Try the following at the main prompt. The Linux VM has its own separate networking limits.
+
+```sh
+pip install requests
+python -c "import requests; print(requests.get('https://pypi.org/pypi/requests/json').status_code)"
+```
 
 ## Machines
 
@@ -300,7 +307,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
 - `command | copy` - Put piped output on the clipboard.
 - `python [-c "<code>"] [file]` - Real Python, in a sandboxed box in this tab.
-- `pip install <name>` - Install a pure Python package into the Python box.
+- `pip install <name>` - Install a Python package in this tab.
 
 ### time
 
