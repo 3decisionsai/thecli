@@ -713,15 +713,18 @@ C('curl',G5,'Request an https address. Headers and API keys work.',async(a,x)=>{
     else if(t==='-d'||t==='--data'||t==='--data-raw'||t==='--data-binary'){q.body=(q.body?q.body+'&':'')+nx();if(!q.headers['content-type'])q.headers['content-type']='application/x-www-form-urlencoded'}
     else if(t==='--json'){q.body=nx();q.headers['content-type']='application/json';q.headers.accept=q.headers.accept||'application/json'}
     else if(t==='-u'||t==='--user')q.headers.authorization='Basic '+b64e(nx());
-    else if(t==='-A'||t==='--user-agent')nx();else if(t==='--direct')q.mode='direct';else if(t==='--relay')q.mode='relay';
+    else if(t==='-A'||t==='--user-agent')q.headers['user-agent']=nx();else if(t==='-m'||t==='--max-time'||t==='--connect-timeout'||t==='--retry')nx();else if(t==='--direct')q.mode='direct';else if(t==='--relay')q.mode='relay';
     else if(t==='-o'||t==='--output'||t==='-O'||t==='--remote-name'||t==='-T'||t==='--upload-file'||t==='-F'||t==='--form'){return x.err('curl here prints to the screen. To save a file, type linux and use wget there.')}
-    else if(/^-[sSkfg]+$/.test(t)||t==='--silent'||t==='--compressed'||t==='--fail'||t==='--url'){}
-    else if(t.startsWith('-'))return x.err('curl: option '+t+' is outside this curl. Options: -I -i -v -L -X -H -d --json -u --direct --relay');
+    else if(/^-[sSkfgLIiv]{2,}$/.test(t)||/^-[sSkfg]$/.test(t)){if(/I/.test(t))head=true;if(/i/.test(t))inc=true;if(/v/.test(t))verb=true;if(/L/.test(t))follow=true}
+    else if(t==='--silent'||t==='--show-error'||t==='--insecure'||t==='--compressed'||t==='--fail'||t==='--url'||t==='--globoff'){}
+    else if(t.startsWith('-'))return x.err('curl: option '+t+' is outside this curl. Options: -A -H -I -i -v -L -X -d --json -u --direct --relay');
     else q.url=q.url||t}
   if(!q.url)return usage(x);if(!/^[a-z]+:\/\//i.test(q.url))q.url='https://'+q.url;
   let u;try{u=new URL(q.url)}catch(e){return x.err('curl: "'+cut(q.url,60)+'" is not an address')}
   if(u.protocol!=='https:')return x.err('curl: this curl speaks https. Example: curl https://example.com');
   q.method=q.method||(head?'HEAD':q.body!=null?'POST':'GET');
+  /* A browser sends its own User-Agent, so a request that sets one goes through the relay. */
+  if(q.headers['user-agent']&&!q.mode)q.mode='relay';
   if(!['GET','HEAD','POST'].includes(q.method))return x.err('curl: this terminal sends GET, HEAD and POST.');
   q.url=u.href;q.secret=mask(a.join(' '))!==a.join(' ')||!!q.headers.authorization||!!q.headers.cookie;q.wantHeaders=head||inc||verb;
   let r,hops=0;
@@ -732,7 +735,7 @@ C('curl',G5,'Request an https address. Headers and API keys work.',async(a,x)=>{
   if(head||inc||verb){x.print('HTTP '+r.status);for(const k of Object.keys(r.headers).sort())x.print(k+': '+cut(r.headers[k],300));if(r.body)x.print('')}
   if(r.body){const b=r.body;x.print(b.length>MAXTEXT?b.slice(0,MAXTEXT):b);if(b.length>MAXTEXT)x.mute('shown: the first 60,000 characters')}
   else if(!head&&!inc&&!verb)x.mute('HTTP '+r.status+', empty body');
-  x.mute(VIA[r.via]);return r.status>=400?22:0},{u:'curl [-I] [-H "name: value"] [-d data] <https address>'});
+  x.mute(VIA[r.via]);return r.status>=400?22:0},{u:'curl [-I] [-A "user agent"] [-H "name: value"] [-d data] <https address>'});
 C('ping',G5,'Time web requests to a host.',async(a,x)=>{const {f,r}=opts(a,'c');const d=dom(r[0])||(isIP4(r[0]||'')?r[0]:null);if(!d)return r[0]?x.err('ping: "'+cut(r[0],40)+'" is not a host name'):usage(x);
   const n=clamp(+(f.c||4)||4,1,10),u='https://'+d+'/',ts=[];x.print('Web requests to '+u+' timed from your browser.');
   for(let i=1;i<=n;i++){const t=performance.now();try{await get(u,x,{type:'res',mode:'no-cors',timeout:5000});const ms=performance.now()-t;ts.push(ms);x.print('reply from '+d+': seq='+i+' time='+ms.toFixed(1)+' ms')}catch(e){if(e instanceof Int)throw e;x.print('seq='+i+' no reply within 5 seconds')}
@@ -1623,6 +1626,7 @@ C('guess wordle',GG,'Find the five-letter word in six tries.',async(a,x)=>{if(!x
     x.print([...g].map((c,i)=>res[i]===2?'['+c.toUpperCase()+']':res[i]===1?'('+c+')':' '+c+' ').join(''),'h');
     if(g===ans){S.scores['guess (wins)']=(S.scores['guess (wins)']||0)+1;x.print('Solved in '+n+(n===1?' try.':' tries.'));return 0}}
   x.print('The word was '+ans.toUpperCase()+'.');return 1});
+C('games',GG,'List the games.',(a,x)=>{const seen=new Set();for(const k of Object.keys(CM)){const c=CM[k];if(c.group!==GG||c.name==='games'||seen.has(c.name))continue;seen.add(c.name);x.row(c.name,c.desc)}return 0});
 C('scores',GG,'Best scores in this tab.',(a,x)=>{const k=Object.keys(S.scores);if(!k.length)return x.print('No scores yet. Try snake, 2048, tetris, mines or guess.');k.forEach(n=>x.kv(n,String(S.scores[n]),30));});
 
 /* ---------- sharing ---------- */
@@ -1665,7 +1669,7 @@ const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _
 function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
-  x.btns([['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['snake'],['about']])}
+  x.btns([['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
 size();
 const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();

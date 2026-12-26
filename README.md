@@ -233,7 +233,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `host <name>` - Addresses and mail servers for a name.
 - `whois <domain or address>` - Registration data for a domain or address.
 - `ip <address>` - Owner, range and country of an address.
-- `curl [-I] [-H "name: value"] [-d data] <https address>` - Request an https address. Headers and API keys work.
+- `curl [-I] [-A "user agent"] [-H "name: value"] [-d data] <https address>` - Request an https address. Headers and API keys work.
 - `ping [-c count] <host>` - Time web requests to a host.
 - `traceroute` - What traceroute does.
 - `ssh` - What ssh does.
@@ -347,6 +347,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `tetris` - Stack falling blocks into full rows.
 - `mines` - Clear the field, avoid the mines.
 - `guess` - Find the five-letter word in six tries.
+- `games` - List the games.
 - `scores` - Best scores in this tab.
 
 ### sharing
