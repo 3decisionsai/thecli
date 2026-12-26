@@ -10,47 +10,58 @@ const send = m => parent.postMessage(Object.assign({ vm: 1 }, m), '*');
 const MARK = '<<thecli>>';
 /* ?full=1 starts the full machine: Alpine Linux with a package manager, restored from a snapshot. */
 const FULL = new URLSearchParams(location.search).has('full');
-let emu = null, buf = '', ready = false, job = null, started = 0, rawJob = false, flushT = 0;
+let emu = null, started = 0;
+const enc = new TextEncoder();
+/* Three shells, one per serial port: the first is the main terminal, the others are extra tabs. */
+const CH = [0, 1, 2].map(n => ({ n, buf: '', ready: false, job: null, raw: false, t: 0, bg: 0, dec: new TextDecoder('utf-8'), one: new Uint8Array(1) }));
+const tx = (c, text) => emu.serial_send_bytes(c.n, enc.encode(String(text)));
+/* Each shell reads this file when it starts. It turns echo off, sets the prompt the page looks for, and adds the web helpers:
+   the machine's wget speaks plain http, and the relay upgrades every request to https on the way out. */
+const RC64 = 'c3R0eSAtZWNobyAyPi9kZXYvbnVsbApQUzE9Jzw8dGhlY2xpPj4nCmV4cG9ydCBURVJNPWR1bWIKd2dldCgpeyBsb2NhbCBhIG49JCM7IHdoaWxlIFsgJG4gLWd0IDAgXTsgZG8gYT0kMTsgc2hpZnQ7IGNhc2UgJGEgaW4gaHR0cHM6Ly8qKSBhPWh0dHA6Ly8ke2EjaHR0cHM6Ly99OzsgZXNhYzsgc2V0IC0tICIkQCIgIiRhIjsgbj0kKChuLTEpKTsgZG9uZTsgY29tbWFuZCB3Z2V0ICIkQCI7IH0KY3VybCgpeyBsb2NhbCBhIHU9OyBmb3IgYSBpbiAiJEAiOyBkbyBjYXNlICRhIGluIC0qKSA7OyAqKSB1PSRhOzsgZXNhYzsgZG9uZTsgWyAtbiAiJHUiIF0gfHwgeyBlY2hvICd1c2FnZTogY3VybCA8YWRkcmVzcz4nOyByZXR1cm4gMjsgfTsgY2FzZSAkdSBpbiAqOi8vKikgOzsgKikgdT1odHRwOi8vJHU7OyBlc2FjOyB3Z2V0IC1xTy0gIiR1IjsgfQo=';
+const SPAWN = 'for t in 1 2; do (while :; do ENV=$R setsid sh -c "exec sh </dev/ttyS$t >/dev/ttyS$t 2>&1"; sleep 1; done) >/dev/null 2>&1 & done';
 
-/* Screen mode (vi, top): output goes to the page as it arrives, and the page draws the screen. */
-function flushRaw() {
-  flushT = 0;
-  if (!job || !rawJob) return;
+/* Send what is waiting, except a tail that could be the start of the prompt mark. */
+function flush(c) {
+  c.t = 0;
+  if (!c.job) return;
   let keep = 0;
-  for (let n = Math.min(MARK.length - 1, buf.length); n > 0; n--) if (MARK.startsWith(buf.slice(-n))) { keep = n; break; }
-  const out = buf.slice(0, buf.length - keep);
-  buf = buf.slice(buf.length - keep);
-  if (out) send({ id: job, out });
+  for (let n = Math.min(MARK.length - 1, c.buf.length); n > 0; n--) if (MARK.startsWith(c.buf.slice(-n))) { keep = n; break; }
+  const out = c.buf.slice(0, c.buf.length - keep);
+  c.buf = c.buf.slice(c.buf.length - keep);
+  if (out) send({ id: c.job, out });
+}
+/* Output that arrives while no command is running comes from a background job. */
+function flushBg(c) {
+  c.bg = 0;
+  if (c.job || !c.ready) return;
+  const out = c.buf.split(MARK).join('');
+  c.buf = '';
+  if (out.trim()) send({ bg: 1, ch: c.n, out });
 }
 
-function flushPart() {
-  flushT = 0;
-  if (!job) return;
-  let keep = 0;
-  for (let n = Math.min(MARK.length - 1, buf.length); n > 0; n--) if (MARK.startsWith(buf.slice(-n))) { keep = n; break; }
-  const out = buf.slice(0, buf.length - keep);
-  buf = buf.slice(buf.length - keep);
-  if (out) send({ id: job, out });
-}
-
-function onChar(ch) {
-  buf += ch;
-  if (!ready) {
-    if (FULL) { if (started && buf.endsWith(MARK)) { ready = true; buf = ''; send({ ready: 1 }); } else if (buf.length > 8000) buf = buf.slice(-200); return; }
-    /* The machine's wget speaks plain http, and the relay upgrades every request to https on the way out.
-       So wget takes https:// addresses too, and curl <address> prints a page. */
-    if (/[%#$] $/.test(buf) && !started) { started = 1; emu.serial0_send("stty -echo; export PS1='" + MARK + "'; export TERM=dumb; cd /root 2>/dev/null; (ifconfig eth0 up && udhcpc -i eth0 -n -q -t 3 -T 1) >/dev/null 2>&1; wget(){ local a n=$#; while [ $n -gt 0 ]; do a=$1; shift; case $a in https://*) a=http://${a#https://};; esac; set -- \"$@\" \"$a\"; n=$((n-1)); done; command wget \"$@\"; }; curl(){ local a u=; for a in \"$@\"; do case $a in -*) ;; *) u=$a;; esac; done; [ -n \"$u\" ] || { echo 'usage: curl <address>'; return 2; }; case $u in *://*) ;; *) u=http://$u;; esac; wget -qO- \"$u\"; }; echo\n"); buf = ''; }
-    else if (started && buf.includes(MARK) && /\n[^\n]*<<thecli>>$/.test(buf)) { ready = true; buf = ''; send({ ready: 1 }); }
+function onChar(c, ch) {
+  c.buf += ch;
+  if (!c.ready) {
+    if (c.n > 0 || FULL) {
+      if ((c.n > 0 || started) && c.buf.endsWith(MARK)) { c.ready = true; c.buf = ''; send(c.n ? { chready: c.n } : { ready: 1 }); if (!c.n) setTimeout(poke, 200); }
+      else if (c.buf.length > 8000) c.buf = c.buf.slice(-200);
+      return;
+    }
+    if (/[%#$] $/.test(c.buf) && !started) { started = 1; tx(c, "R=/tmp/.rc; echo " + RC64 + " | base64 -d > $R; . $R; cd /root 2>/dev/null; (ifconfig eth0 up && udhcpc -i eth0 -n -q -t 3 -T 1) >/dev/null 2>&1; " + SPAWN + "; echo\n"); c.buf = ''; }
+    else if (started && /\n[^\n]*<<thecli>>$/.test(c.buf)) { c.ready = true; c.buf = ''; send({ ready: 1 }); setTimeout(poke, 200); }
     return;
   }
-  if (!job) { if (buf.length > 4000) buf = buf.slice(-2000); return; }
-  const i = buf.indexOf(MARK);
-  if (i < 0 && rawJob) { if (!flushT) flushT = setTimeout(flushRaw, 12); return; }
-  if (i >= 0) { const out = buf.slice(0, i); buf = buf.slice(i + MARK.length); if (out) send({ id: job, out }); if (flushT) { clearTimeout(flushT); flushT = 0; } const id = job; job = null; rawJob = false; send({ id, done: 1 }); }
-  else if (buf.length > MARK.length && (ch === '\n' || buf.length > 512)) { if (flushT) { clearTimeout(flushT); flushT = 0; } const keep = buf.length - MARK.length; send({ id: job, out: buf.slice(0, keep) }); buf = buf.slice(keep); flushT = setTimeout(flushPart, 80); }
+  if (!c.job) { if (c.buf.length > 20000) c.buf = c.buf.slice(-4000); if (!c.bg) c.bg = setTimeout(() => flushBg(c), 250); return; }
+  const i = c.buf.indexOf(MARK);
+  if (i < 0 && c.raw) { if (!c.t) c.t = setTimeout(() => flush(c), 12); return; }
+  if (i >= 0) { const out = c.buf.slice(0, i); c.buf = c.buf.slice(i + MARK.length); if (out) send({ id: c.job, out }); if (c.t) { clearTimeout(c.t); c.t = 0; } const id = c.job; c.job = null; c.raw = false; send({ id, done: 1 }); }
+  else if (c.buf.length > MARK.length && (ch === '\n' || c.buf.length > 512)) { if (c.t) clearTimeout(c.t); const keep = c.buf.length - MARK.length; send({ id: c.job, out: c.buf.slice(0, keep) }); c.buf = c.buf.slice(keep); c.t = setTimeout(() => flush(c), 80); }
   /* A prompt such as ">>> " ends without a new line: send what is waiting after a short pause. */
-  else if (!flushT) flushT = setTimeout(flushPart, 80);
+  else if (!c.t) c.t = setTimeout(() => flush(c), 80);
 }
+/* The extra shells answer an empty line with their prompt mark once they are up. */
+let pokes = 0;
+function poke() { let wait = false; for (const c of CH) if (c.n && !c.ready) { wait = true; tx(c, '\n'); } if (wait && ++pokes < 20) setTimeout(poke, 700); }
 
 /* Web requests from the machine leave through the terminal page, which sends them over the site's rate-limited relay. */
 const pending = {};
@@ -80,11 +91,12 @@ function boot(state) {
       filesystem: { baseurl: u('./full/flat/'), basefs: u('./full/fs.json') },
       initial_state: state ? { buffer: state } : { url: u('./full/state.bin.zst') },
       net_device: { type: 'ne2k', relay_url: 'fetch' },
+      uart1: true, uart2: true,
       autostart: true,
       disable_keyboard: true, disable_mouse: true, disable_speaker: true,
     });
     /* A restored machine reloads its network card, so the card and this page agree again. */
-    emu.add_listener('emulator-started', () => { if (started) return; started = 1; setTimeout(() => emu.serial0_send('hwclock -s 2>/dev/null; (rmmod ne2k-pci; modprobe ne2k-pci; ifconfig eth0 up; udhcpc -i eth0 -n -q -t 5 -T 1) >/dev/null 2>&1\n'), 300); });
+    emu.add_listener('emulator-started', () => { if (started) return; started = 1; setTimeout(() => tx(CH[0], 'hwclock -s 2>/dev/null; (rmmod ne2k-pci; modprobe ne2k-pci; ifconfig eth0 up; udhcpc -i eth0 -n -q -t 5 -T 1) >/dev/null 2>&1\n'), 300); });
   } else emu = new V86({
     wasm_path: new URL('./v86.wasm', import.meta.url).href,
     memory_size: 64 * 1024 * 1024,
@@ -94,14 +106,13 @@ function boot(state) {
     bzimage: { url: new URL('./linux.bin', import.meta.url).href },
     cmdline: 'tsc=reliable mitigations=off random.trust_cpu=on console=ttyS0',
     net_device: { type: 'ne2k', relay_url: 'fetch' },
+    uart1: true, uart2: true,
     autostart: true,
     disable_keyboard: true, disable_mouse: true, disable_speaker: true,
   });
   const hook = () => { const na = emu.network_adapter; if (!na) return setTimeout(hook, 200); na.fetch = netFetch; };
   hook();
-  const dec = new TextDecoder('utf-8');
-  const one = new Uint8Array(1);
-  emu.add_listener('serial0-output-byte', b => { one[0] = b; const ch = dec.decode(one, { stream: true }); if (ch) onChar(ch); });
+  for (const c of CH) emu.add_listener('serial' + c.n + '-output-byte', b => { c.one[0] = b; const ch = c.dec.decode(c.one, { stream: true }); if (ch) onChar(c, ch); });
   emu.add_listener('download-progress', e => { if (e.total) send({ progress: Math.round(e.loaded / e.total * 100), got: e.loaded, total: e.total, file: String(e.file_name || '').split('/').pop() }); });
   emu.add_listener('emulator-ready', () => send({ stage: 'booting' }));
 }
@@ -111,22 +122,27 @@ const gunzip = b => new Response(new Blob([b]).stream().pipeThrough(new Decompre
 
 addEventListener('message', e => {
   if (e.source !== parent || !e.data || e.data.vm !== 1) return;
-  const d = e.data;
+  const d = e.data, c = CH[d.ch === 1 || d.ch === 2 ? d.ch : 0];
   if (d.op === 'net') { const f = pending[d.rid]; if (f) { delete pending[d.rid]; f(d); } return; }
-  if (d.op === 'boot') { if (!emu) { try { if (d.state) gunzip(d.state).then(b => boot(b), () => boot(null)); else boot(null); } catch (err) { send({ fail: String(err && err.message || err) }); } } else if (ready) send({ ready: 1 }); return; }
-  if (!ready) return;
-  if (d.op === 'run') { if (job) { send({ id: d.id, done: 1, busy: 1 }); return; } job = d.id; rawJob = d.raw === true; buf = ''; emu.serial0_send(String(d.line).replace(/[\r\n]+/g, ' ') + '\n'); return; }
+  if (d.op === 'boot') { if (!emu) { try { if (d.state) gunzip(d.state).then(b => boot(b), () => boot(null)); else boot(null); } catch (err) { send({ fail: String(err && err.message || err) }); } } else if (CH[0].ready) send({ ready: 1 }); return; }
+  if (!CH[0].ready) return;
+  if (d.op === 'run') {
+    if (!c.ready) { send({ id: d.id, done: 1, notready: 1 }); return; }
+    if (c.job) { send({ id: d.id, done: 1, busy: 1 }); return; }
+    if (c.bg) { clearTimeout(c.bg); c.bg = 0; }
+    c.job = d.id; c.raw = d.raw === true; c.buf = ''; tx(c, String(d.line).replace(/[\r\n]+/g, ' ') + '\n'); return;
+  }
   if (d.op === 'put') {
     /* The full machine's files live in this frame, so an uploaded file can be written straight into them. */
-    if (!FULL || job || !emu.create_file) { send({ id: d.id, done: 1, failed: 'no direct write' }); return; }
+    if (!FULL || !emu.create_file) { send({ id: d.id, done: 1, failed: 'no direct write' }); return; }
     emu.create_file(String(d.path), new Uint8Array(d.buf)).then(() => send({ id: d.id, done: 1, put: 1 }), err => send({ id: d.id, done: 1, failed: String(err && err.message || err) }));
     return;
   }
   if (d.op === 'save') {
-    if (job) { send({ id: d.id, done: 1, busy: 1 }); return; }
+    if (CH.some(k => k.job)) { send({ id: d.id, done: 1, busy: 1 }); return; }
     emu.save_state().then(s => gzip(s)).then(b => parent.postMessage({ vm: 1, id: d.id, done: 1, saved: b }, '*', [b]), err => send({ id: d.id, done: 1, failed: String(err && err.message || err) }));
     return;
   }
-  if (d.op === 'key') { emu.serial0_send(String(d.text)); return; }
+  if (d.op === 'key') { tx(c, d.text); return; }
 });
 send({ loaded: 1 });

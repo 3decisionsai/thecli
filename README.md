@@ -87,6 +87,10 @@ How it is built, and why it is safe:
 - Packages arrive through the same relay as other web requests, as plain `http://` addresses upgraded to HTTPS on the way out, up to 48 MB each. Programs that open their own HTTPS connections (`git clone https://...`, `pip install`) stay offline.
 - `site/vm/full/NOTICE.txt` says how the image was built and lists the licenses.
 
+### Tabs and background jobs
+
+`tab new` opens a second shell in the same Linux, with its own folder, variables and screen of output; `tab 1`, `tab 2` and `tab 3` switch, and `exit` closes an extra tab. Each tab is a real shell on its own serial port of the machine. A command still running when you leave a tab keeps running there, and its tab is marked with a star. A command ended with `&` runs in the background and its output is shown when it arrives. Ctrl+Z pauses the running program; `fg`, `bg` and `jobs` work as usual. A command typed at the prompt runs until it ends or is stopped with Ctrl+C.
+
 ### Files in and out
 
 `upload` opens the device's file picker and puts the chosen files into the current Linux folder. On a desktop, dropping a file on the terminal does the same. `download <file>` saves a file from Linux to the device. A file never leaves the tab: in the full Linux it is written straight into the machine's files, and in the small Linux it travels over the machine's console as base64 text in small parts. Sizes: 10 MB in the full Linux, 2 MB in the small one.
@@ -294,6 +298,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `top` - Live tab statistics.
 - `neofetch` - A summary of this browser and device.
 - `linux [full|save|forget|off|command]` - Turn on a real Linux in this tab. exit turns it off.
+- `tab [new|1|2|3|close]` - Open or switch a Linux tab. Each tab is its own shell.
 
 ### screen effects
 

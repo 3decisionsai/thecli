@@ -89,7 +89,8 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--hi);outline-offset:
 (()=>{'use strict';
 /* thecli.ai - one page. Every command runs in this browser tab; Linux, Node and Python run in sandboxed frames. */
 const D=document,W=window,$=s=>D.querySelector(s);
-const term=$('#term'),out=$('#out'),pl=$('#pl'),inp=$('#in'),ty=$('#ty'),cur=$('#cur'),ty2=$('#ty2'),gh=$('#gh'),psEl=$('#ps');
+let out=$('#out');
+const term=$('#term'),pl=$('#pl'),inp=$('#in'),ty=$('#ty'),cur=$('#cur'),ty2=$('#ty2'),gh=$('#gh'),psEl=$('#ps');
 const REPO='https://github.com/3decisionsai/thecli',SITE='https://thecli.ai',VERSION='1.0.0';
 const el=(t,c,x)=>{const e=D.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -109,7 +110,7 @@ function cols(){if(!chW){const s=el('span','','MMMMMMMMMM');s.style.cssText='pos
 const phone=()=>W.innerWidth<760;
 function stick(){pl.classList.toggle('stuck',out.offsetTop+out.offsetHeight-term.scrollTop>term.clientHeight-pl.offsetHeight+0.5)}
 let fq=0,fb=null;
-function follow(b){fb=b||fb;if(fq)return;fq=requestAnimationFrame(()=>{fq=0;const b=fb;if(!b||!b.isConnected){stick();return}
+function follow(b){fb=b||fb;if(fq)return;fq=requestAnimationFrame(()=>{fq=0;const b=fb;if(!b||!b.isConnected||b.offsetParent===null){stick();return}
   const padT=parseFloat(getComputedStyle(term).paddingTop)||16;const top=b.offsetTop-padT;
   const need=out.offsetTop+out.offsetHeight+pl.offsetHeight-term.clientHeight;
   const t=Math.max(0,Math.min(top,Math.max(term.scrollTop,need)));if(Math.abs(t-term.scrollTop)>1)term.scrollTop=t;stick()})}
@@ -253,11 +254,12 @@ function redraw(){const v=inp.value,f=D.activeElement===inp;const p=f?(inp.selec
 function setVal(v,pos){inp.value=v.slice(0,MAXIN);const p=pos==null?inp.value.length:pos;try{inp.setSelectionRange(p,p)}catch(e){}redraw()}
 function enter(){const v=inp.value;
   /* While a program runs in Linux, a typed line is that program's input. */
-  if(S.vmIn&&!S.reader){setVal('');S.vmIn(v+'\n',v);return}
+  if(S.vmIn&&!S.reader){setVal('');if(typeof TABRE!=='undefined'&&TABRE.test(v)){tabDo(v.trim().split(/\s+/)[1]);return}S.vmIn(v+'\n',v);return}
   if(!S.reader&&!v.trim()&&(S.live||S.busy))return;setVal('');
   if(S.reader){const raw=S.raw&&S.raw.clean===v?S.raw.raw:v;S.raw=null;if(S.blk){echoLine(S.blk,S.ps,mask(v));follow(S.blk)}const r=S.reader;r(raw);return}
   submit(v)}
-function ctrlC(){const v=inp.value;if(S.live||S.reader||S.busy)interrupt();else{const b=el('div','blk');echoLine(b,S.ps,v+'^C');out.append(b);follow(b)}setVal('')}
+function ctrlC(){const v=inp.value;if(!S.busy&&!S.live&&!S.reader&&typeof tabStop==='function'&&tabStop()){setVal('');return}
+  if(S.live||S.reader||S.busy)interrupt();else{const b=el('div','blk');echoLine(b,S.ps,v+'^C');out.append(b);follow(b)}setVal('')}
 function histMove(d){const n=S.hist.length;if(!n)return;if(S.hpos<0){if(d<0)return;S.draft=inp.value;S.hpos=n-1}else{S.hpos-=d;if(S.hpos>=n){S.hpos=-1;setVal(S.draft);return}if(S.hpos<0)S.hpos=0}setVal(S.hist[S.hpos])}
 /* Completion. cands() returns the candidates for the word at the cursor: thecli's own names and sample files,
    or, while Linux is on, the machine's real commands and files. */
@@ -329,6 +331,7 @@ inp.addEventListener('keydown',e=>{const k=e.key,L=S.live;
     if(l==='l'){e.preventDefault();clearScreen();return}
     if(l==='u'){e.preventDefault();setVal('');return}
     if(l==='d'&&S.vmIn&&!inp.value){e.preventDefault();S.vmIn('\x04','^D');return}
+    if(l==='z'&&S.vmIn){e.preventDefault();S.vmIn('\x1a','^Z');return}
     return}
   if(e.metaKey||e.isComposing)return;
   if(L&&L.onKey&&!S.reader&&!inp.value&&L.onKey(k,e)){e.preventDefault();return}
@@ -337,8 +340,9 @@ inp.addEventListener('keydown',e=>{const k=e.key,L=S.live;
   if(k==='ArrowDown'){e.preventDefault();histMove(-1);return}
   if(k==='Tab'){e.preventDefault();complete();return}
   if(k==='ArrowRight'&&gShown&&(inp.selectionStart??0)===inp.value.length){e.preventDefault();gTake();return}});
-out.addEventListener('click',e=>{const b=e.target.closest('button[data-run],button[data-fill]');if(!b)return;
-  if(b.dataset.fill){setVal(b.dataset.fill);inp.focus();follow()}else submit(b.dataset.run)});
+function runBtn(e){const b=e.target.closest('button[data-run],button[data-fill]');if(!b)return;
+  if(b.dataset.fill){setVal(b.dataset.fill);inp.focus();follow()}else submit(b.dataset.run)}
+out.addEventListener('click',runBtn);
 {let sx=0,sy=0,stt=0;term.addEventListener('touchstart',e=>{const t=e.changedTouches[0];sx=t.clientX;sy=t.clientY;stt=Date.now()},{passive:true});
   term.addEventListener('touchend',e=>{if(!gShown||S.live||S.scr)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(dx>45&&Math.abs(dy)<35&&Date.now()-stt<700&&!String(W.getSelection()))gTake()},{passive:true})}
 {let ax=0,ay=0,at=0;term.addEventListener('touchstart',e=>{const t=e.changedTouches[0];ax=t.clientX;ay=t.clientY;at=Date.now()},{passive:true});
@@ -1266,7 +1270,7 @@ S.machine='cli';
 const winPath=p=>'C:'+p.replace(/^\/home\/guest/,'/Users/guest').replace(/\//g,'\\');
 const showPath=p=>S.machine==='windows'?winPath(p):p;
 function basePS(){const m=S.machine,p=S.env.PWD,h=S.env.HOME,short=p===h?'~':p.startsWith(h+'/')?'~'+p.slice(h.length):p;
-  return m==='vm'?'linux # ':m==='linux'?'guest@thecli:'+short+'$ ':m==='mac'?'guest@thecli '+(p===h?'~':p.split('/').pop()||'/')+' % ':m==='windows'?'PS '+winPath(p)+'> ':'cli $ '}
+  return m==='vm'?(typeof TABS!=='undefined'&&TABS[CUR].n>1?'linux '+TABS[CUR].n+' # ':'linux # '):m==='linux'?'guest@thecli:'+short+'$ ':m==='mac'?'guest@thecli '+(p===h?'~':p.split('/').pop()||'/')+' % ':m==='windows'?'PS '+winPath(p)+'> ':'cli $ '}
 function machAlias(name){const a=MACH[S.machine].alias;if(S.machine==='windows'){const k=Object.keys(a).find(k=>k.toLowerCase()===name.toLowerCase());return k?a[k]:null}return Object.prototype.hasOwnProperty.call(a,name)?a[name]:null}
 function setMachine(m){const home=FS.home?FS.home.guest:FS.Users.guest,rel=S.env.PWD.replace(/^\/(home|Users)\/guest/,'~');
   if(m==='mac'){FS.Users={guest:home};delete FS.home;S.env.HOME='/Users/guest';S.env.SHELL='/bin/zsh'}else{FS.home={guest:home};delete FS.Users;S.env.HOME='/home/guest';S.env.SHELL=m==='windows'?'powershell':m==='linux'?'/bin/bash':'/bin/cli'}
@@ -1284,8 +1288,8 @@ C('machine machines','system views','Switch the terminal between machine profile
    and prints what comes back as text. Programs that redraw the whole screen need a full terminal. */
 MACH.vm={label:'Linux VM',desc:'a real Linux running in your tab (BusyBox, about 13 MB to load)',uname:'Linux',os:'real Linux in a sandboxed emulator',alias:{}};
 let VM=null;
-const VMPASS=/^\s*(machine|machines|vm|linux|upload|download|clear|cls|theme|share|shot|save|v1|v2)\b/;
-function vmReset(){const v=VM;if(!v)return;VM=null;clearTimeout(v.t);for(const k of Object.keys(v.jobs))v.jobs[k].done({code:130});v.f.remove()}
+const VMPASS=/^\s*(machine|machines|vm|linux|tab|tabs|upload|download|clear|cls|theme|share|shot|save|v1|v2)\b/;
+function vmReset(){const v=VM;if(!v)return;if(typeof tabsReset==='function')tabsReset();VM=null;clearTimeout(v.t);for(const k of Object.keys(v.jobs))v.jobs[k].done({code:130});v.f.remove()}
 W.addEventListener('message',e=>{const v=VM;if(!v||e.source!==v.f.contentWindow||!e.data||e.data.vm!==1)return;const d=e.data,post=m=>v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*');
   if(d.loaded){if(v.full)idb('get',VMKEY).then(b=>b instanceof ArrayBuffer?b:b&&b.arrayBuffer?b.arrayBuffer():null).catch(()=>null).then(st=>{v.restored=!!st;try{v.f.contentWindow.postMessage({vm:1,op:'boot',state:st},'*',st?[st]:[])}catch(e){}});else post({op:'boot'});return}
   if(typeof d.progress==='number'){v.alive();const mb=n=>(Math.max(0,+n||0)/1048576).toFixed(1);v.say(+d.total>2e6?'loading Linux: '+mb(d.got)+' of '+mb(d.total)+' MB ('+clamp(d.progress,0,100)+'%)':'loading the Linux machine: starting ...');return}
@@ -1293,6 +1297,8 @@ W.addEventListener('message',e=>{const v=VM;if(!v||e.source!==v.f.contentWindow|
   if(d.net){vmNet(v,d);return}
   if(d.fail){v.rej(new Error('the Linux machine could not start: '+cut(String(d.fail),120)));return}
   if(d.ready){v.ok=true;clearTimeout(v.t);v.res();return}
+  if(d.chready){v.chok[d.chready]=true;return}
+  if(d.bg){if(typeof tabBg==='function')tabBg(d.ch,String(d.out));return}
   const j=v.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete v.jobs[d.id];j.done(d)}});
 /* Web requests made inside the machine arrive here and leave through the site's relay, with its limits. */
 async function vmNet(v,d){const post=(m,tr)=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1,op:'net',rid:d.rid},m),'*',tr||[])}catch(e){}},fail=(st,msg)=>{const b=enc(msg+'\n').buffer;post({status:st,headers:{'content-type':'text/plain'},buf:b},[b])};
@@ -1312,34 +1318,41 @@ function idb(op,key,val){return new Promise((res,rej)=>{let r;try{r=indexedDB.op
   r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
     tx.oncomplete=()=>{db.close();res(q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}})}
 async function vmUp(x,full){if(VM&&full!=null&&!!VM.full!==!!full)vmReset();if(VM&&VM.ok)return 0;let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
-  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=8'+(full?'&full=1':'');const v={f,n:0,jobs:{},ok:false,full:!!full,last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
+  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=9'+(full?'&full=1':'');const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
     v.ready=new Promise((res,rej)=>{v.res=res;v.rej=rej});v.ready.catch(()=>{});v.alive=()=>{clearTimeout(v.t);if(!v.ok)v.t=setTimeout(()=>v.rej(new Error('the Linux machine stopped loading. Check the connection and run: linux')),90000)};v.alive();VM=v;D.body.append(f)}
   const v=VM;v.note=t=>{if(st)st.textContent=t};
   try{await Promise.race([v.ready,new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}
   catch(e){if(st)st.remove();if(e instanceof Int)throw e;if(VM===v)vmReset();x.err('vm: '+e.message);return 1}
   if(st)st.remove();return 0}
-async function vmRun(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;if(/^\s*(apk|rm|mv|ln|cp|chmod)\b/.test(line))VM.cmds=null;const v=VM,id=++v.n,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*')}catch(e){}};let text='',live=null;
-  const out=s=>{if(text.length>MAXTEXT)return;text+=ansi(String(s).replace(/\r\n/g,'\n').replace(/\r/g,''));if(x.tty){if(!live){live=el('div','o');x.blk.append(live)}live.textContent=text.replace(/\n$/,'');follow(x.blk)}};
+const vch=()=>typeof TABS!=='undefined'?TABS[CUR].ch:0,vbusy=ch=>!!VM&&Object.values(VM.jobs).some(j=>(j.ch||0)===ch);
+async function vmRun(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;if(/^\s*(apk|rm|mv|ln|cp|chmod)\b/.test(line))VM.cmds=null;
+  const v=VM,id=++v.n,tab=typeof TABS!=='undefined'?TABS[CUR]:null,ch=tab?tab.ch:0,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1,ch},m),'*')}catch(e){}};let text='',live=null,away=false;
+  const out=s=>{if(text.length>MAXTEXT)return;text+=ansi(String(s).replace(/\r\n/g,'\n').replace(/\r/g,''));if(x.tty){if(!live){live=el('div','o');x.blk.append(live)}live.textContent=text.replace(/\n$/,'');if(!away)follow(x.blk)}};
   /* The machine's console does not echo, so the page shows what was typed. */
   const feed=(t,shown)=>{out(shown+'\n');post({op:'key',text:t})};
-  const res=await new Promise(done=>{const tm=setTimeout(()=>{post({op:'key',text:'\x03'});setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];done({timeout:1})}},1500)},v.full?900000:120000);
-    v.jobs[id]={out,done:d=>{clearTimeout(tm);if(S.vmIn===feed)S.vmIn=null;done(d)}};if(x.tty)S.vmIn=feed;
-    x.signal.addEventListener('abort',()=>{if(!v.jobs[id])return;post({op:'key',text:'\x03'});setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];clearTimeout(tm);done({code:130})}},1500)},{once:true});
+  const res=await new Promise(done=>{const fin=d=>{clearTimeout(tm);if(S.vmIn===feed)S.vmIn=null;if(tab&&tab.job&&tab.job.id===id){tab.job=null;if(typeof tabDraw==='function')tabDraw()}done(d)};
+    /* A command typed at the prompt runs until it ends or is stopped. One used in a pipe gets two minutes. */
+    const tm=x.tty?0:setTimeout(()=>{post({op:'key',text:'\x03'});setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];fin({timeout:1})}},1500)},120000);
+    v.jobs[id]={ch,out,done:fin};if(x.tty){S.vmIn=feed;if(tab)tab.job={id,feed,stop:()=>post({op:'key',text:'\x03'}),leave:()=>{away=true;done({away:1})}}}
+    x.signal.addEventListener('abort',()=>{if(!v.jobs[id]||away)return;post({op:'key',text:'\x03'});setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];fin({code:130})}},1500)},{once:true});
     post({op:'run',id,line:String(line).slice(0,MAXIN)})});
+  if(res.away)return 0;
   if(text)x.buf.push(text.replace(/\n+$/,''));
-  if(res.busy){x.err('vm: the machine is still busy with the last command. Press Ctrl+C, or run: vm reset');return 1}
-  if(res.timeout)x.err('vm: stopped after '+(v.full?'15 minutes.':'120 seconds.'));if(x.signal.aborted)throw new Int();return res.timeout?124:0}
+  if(res.notready){x.err('vm: this tab is still starting. Try again in a moment.');return 1}
+  if(res.busy){x.err('vm: this tab is still running its last command. Ctrl+C stops it.');return 1}
+  if(res.timeout)x.err('vm: stopped after 120 seconds.');if(x.signal.aborted)throw new Int();return res.timeout?124:0}
 const vmq=s=>/^[\w@%+=:,./-]+$/.test(s)?s:"'"+String(s).replace(/'/g,"'\\''")+"'";
 C('vm','system views','Run a command in the real Linux machine.',async(a,x)=>{if(!a.length){x.print('vm <command> runs one line in a real Linux inside this tab. Example: vm uname -a');x.print("Quote a line with pipes: vm 'ls /bin | head'. machine vm sends every line there. vm reset starts it fresh.");return 0}
   if(a.length===1&&a[0]==='reset'){vmReset();if(S.machine==='vm')setMachine('cli');return x.print('The Linux machine is off. It starts fresh on the next vm command.')}
   return vmRun(x,a.length===1?a[0]:a.map(vmq).join(' '))},{u:"vm <command>   example: vm 'uname -a; ls /'"});
 /* In machine vm mode, a typed line goes to the Linux shell whole, pipes and all. */
 async function vmLine(t,blk,signal){const x=mkctx(true,null,blk,signal);x.name='vm';
+  if(/^\s*(exit|logout|quit)\s*$/.test(t)&&typeof TABS!=='undefined'&&CUR>0){tabClose(CUR);S.status=0;return ''}
   if(/^\s*(exit|logout|quit)\s*$/.test(t)){setMachine('cli');x.print('Back in thecli.');S.status=0;return x.buf.join('\n')}
   if(/^\s*help\s*$/.test(t)){x.head('Linux');
     if(VM&&VM.full){x.row('apk add <name>','install a tool, such as python3, git, gcc, htop');x.row('vi, nano, top, less','open on a full screen');x.row('linux save','keep this machine in this browser');x.row('linux forget','delete the kept copy');}
     else{x.row('linux full','a bigger Linux with a package manager (about 25 MB)','linux full');x.row('vi, top, less','open on a full screen');}
-    x.row('upload','put a file from this device into Linux','upload');x.row('download <file>','save a file from Linux to this device');x.row('curl <address>','web requests, through the rate-limited relay');x.row('exit','back to thecli','exit');x.row('linux off','turn the machine off','linux off');S.status=0;return x.buf.join('\n')}
+    x.row('tab new','another shell in a second tab','tab new');x.row('command &','run in the background; Ctrl+Z pauses, fg resumes');x.row('upload','put a file from this device into Linux','upload');x.row('download <file>','save a file from Linux to this device');x.row('curl <address>','web requests, through the rate-limited relay');x.row('exit','back to thecli','exit');x.row('linux off','turn the machine off','linux off');S.status=0;return x.buf.join('\n')}
   if(SCRRE.test(t)){S.status=await vmScreen(x,t);return ''}
   /* python, pip, npm, npx and node are thecli commands. If the machine has no program of that name, thecli runs the line. */
   const hm=/^\s*(python3?|py|pip3?|npm|npx|node|brandfacts|bfp)(\s|$)/.exec(t);
@@ -1353,15 +1366,15 @@ C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',
   if(k==='off'&&a.length===1){vmReset();if(S.machine==='vm')setMachine('cli');x.print('Linux is off.');return 0}
   if(!a.length){const st=await vmUp(x);if(st)return st;setMachine('vm');x.print(VM.full?'Full Linux is on. exit turns it off.':'Linux is on. exit turns it off. linux full is a bigger one with a package manager.');return 0}
   return x.run(['vm',...a])},{u:'linux [full|save|forget|off|command]'});
-async function vmSave(x){if(VM.qp)await VM.qp;const v=VM,id=++v.n;let st=null;if(x.tty){st=el('div','o m','saving ...');x.blk.append(st);follow(x.blk)}
+async function vmSave(x){if(VM.qp)await VM.qp;if(Object.keys(VM.jobs).length)return x.err('linux: a command is still running in a tab. Save when it ends.');const v=VM,id=++v.n;let st=null;if(x.tty){st=el('div','o m','saving ...');x.blk.append(st);follow(x.blk)}
   const d=await new Promise(done=>{v.jobs[id]={out(){},done};try{v.f.contentWindow.postMessage({vm:1,op:'save',id},'*')}catch(e){done({failed:'no machine'})}});if(st)st.remove();
   if(d.busy)return x.err('linux: the machine is busy. Save when the command ends.');if(!d.saved)return x.err('linux: the machine could not be saved.');
   try{await idb('put',VMKEY,d.saved)}catch(e){return x.err('linux: this browser has no room to keep it ('+(d.saved.byteLength/1048576).toFixed(0)+' MB).')}
   x.print('Saved in this browser: '+(d.saved.byteLength/1048576).toFixed(0)+' MB. linux full opens it next time.');return 0}
 /* Completion inside Linux asks the machine itself: one short hidden command, only while the machine is idle. */
-function vmQuery(line){const v=VM;if(!v||!v.ok||Object.keys(v.jobs).length||v.qp)return Promise.resolve(null);const id=++v.n;let text='';
-  v.qp=new Promise(res=>{const tm=setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];res(null)}},2500);v.jobs[id]={out:s=>{text+=s},done:()=>{clearTimeout(tm);res(text)}};
-    try{v.f.contentWindow.postMessage({vm:1,op:'run',id,line},'*')}catch(e){clearTimeout(tm);delete v.jobs[id];res(null)}}).then(r=>{v.qp=null;return r});return v.qp}
+function vmQuery(line){const v=VM,ch=vch();if(!v||!v.ok||!v.chok[ch]||vbusy(ch)||v.qp)return Promise.resolve(null);const id=++v.n;let text='';
+  v.qp=new Promise(res=>{const tm=setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];res(null)}},2500);v.jobs[id]={ch,out:s=>{text+=s},done:()=>{clearTimeout(tm);res(text)}};
+    try{v.f.contentWindow.postMessage({vm:1,op:'run',ch,id,line},'*')}catch(e){clearTimeout(tm);delete v.jobs[id];res(null)}}).then(r=>{v.qp=null;return r});return v.qp}
 async function vmCands(q){const v=VM;if(!v||!v.ok||!/^[\w@%+=:,.\/~-]*$/.test(q.wd))return[];
   if(q.isCmd&&!q.wd.includes('/')){if(!q.wd)return[];if(!v.cmds){const r=await vmQuery("ls $(echo $PATH | tr ':' ' ') 2>/dev/null | sort -u");if(r==null)return[];v.cmds=[...new Set([...r.split(/\s+/).filter(n=>/^[\w.+-]+$/.test(n)),'curl','wget','cd','exit','export','echo'])].sort()}
     return v.cmds.filter(n=>n.startsWith(q.wd)).slice(0,60)}
@@ -1428,7 +1441,7 @@ function mkScreen(R,Cn){let g=[],cx=0,cy=0,top=0,bot=R-1,st=0,pa='',sv=[0,0];con
     draw(pre,curEl){const X=Math.min(cx,Cn-1);pre.textContent='';const before=[];for(let r=0;r<cy;r++)before.push(g[r].join('').replace(/\s+$/,''));
       const line=g[cy].join('');pre.append((before.length?before.join('\n')+'\n':'')+line.slice(0,X));curEl.textContent=line[X]||' ';pre.append(curEl);
       const after=[line.slice(X+1).replace(/\s+$/,'')];for(let r=cy+1;r<R;r++)after.push(g[r].join('').replace(/\s+$/,''));pre.append(after.join('\n'))}}}
-async function vmScreen(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;const v=VM,id=++v.n,post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*')}catch(e){}};
+async function vmScreen(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;const v=VM,id=++v.n,ch=vch(),post=m=>{try{v.f.contentWindow.postMessage(Object.assign({vm:1,ch},m),'*')}catch(e){}};
   const Cn=clamp(cols(),20,160),pre=el('pre','o scr'),curEl=el('span','scur',' '),bar=el('div','bar');x.blk.append(pre,bar);
   const lh=parseFloat(getComputedStyle(pre).lineHeight)||18,R=clamp(Math.floor((term.clientHeight-pl.offsetHeight-64)/lh),8,50),scr=mkScreen(R,Cn);
   let raf=0,ctrl=false,cb=null;const draw=()=>{raf=0;scr.draw(pre,curEl)},key=t=>post({op:'key',text:t});
@@ -1439,7 +1452,7 @@ async function vmScreen(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;c
   for(const [lab,seq] of [['esc','\x1b'],['tab','\t'],['ctrl',null],['\u2191','\x1b[A'],['\u2193','\x1b[B'],['\u2190','\x1b[D'],['\u2192','\x1b[C'],['ctrl+c','\x03']]){const b=el('button','b',lab);b.type='button';
     b.addEventListener('click',e=>{e.stopPropagation();if(seq==null){ctrl=!ctrl;b.classList.toggle('on',ctrl)}else key(seq);inp.focus({preventScroll:true})});if(seq==null)cb=b;bar.append(b)}
   setVal('');draw();follow(x.blk);
-  await new Promise(done=>{v.jobs[id]={out:s=>{scr.feed(String(s));if(!raf)raf=requestAnimationFrame(draw)},done};
+  await new Promise(done=>{v.jobs[id]={ch,out:s=>{scr.feed(String(s));if(!raf)raf=requestAnimationFrame(draw)},done};
     x.signal.addEventListener('abort',()=>{if(!v.jobs[id])return;key('\x03');setTimeout(()=>{if(v.jobs[id]){key('q\r');setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];done({})}},1200)}},800)},{once:true});
     post({op:'run',id,raw:true,line:'stty rows '+R+' cols '+Cn+' 2>/dev/null; TERM=vt100 '+String(line).slice(0,MAXIN)+'; stty -echo 2>/dev/null'})});
   S.scr=null;if(raf)cancelAnimationFrame(raf);pre.remove();bar.remove();if(x.signal.aborted)throw new Int();return 0}
@@ -1448,10 +1461,10 @@ async function vmScreen(x,line){if(await vmUp(x))return 1;if(VM.qp)await VM.qp;c
 /* A file travels over the machine's console as base64 text, in both directions. It never leaves the tab. */
 const FMAX=10*1024*1024,nap=ms=>new Promise(r=>setTimeout(r,ms));
 function b64enc(b){let s='';for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
-function vmJob(line,onOut){const v=VM,id=++v.n;let fin;const p=new Promise(done=>{fin=done;v.jobs[id]={out:onOut||(()=>{}),done};try{v.f.contentWindow.postMessage({vm:1,op:'run',id,line},'*')}catch(e){delete v.jobs[id];done({failed:1})}});
-  p.cancel=()=>{if(v.jobs[id]){try{v.f.contentWindow.postMessage({vm:1,op:'key',text:'\x03'},'*')}catch(e){}setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];fin({code:130})}},1500)}};return p}
-function vmFree(x,nm){if(!VM||!VM.ok){x.err(nm+': turn Linux on first. Type: linux');return false}if(Object.keys(VM.jobs).length){x.err(nm+': Linux is busy with another command.');return false}return true}
-async function vmPut(x,name,bytes){if(VM.qp)await VM.qp;if(!vmFree(x,'upload'))return 1;const v=VM,safe=String(name).replace(/[^\w.+-]+/g,'_').replace(/^[-.]+/,'')||'file',key=t=>v.f.contentWindow.postMessage({vm:1,op:'key',text:t},'*');
+function vmJob(line,onOut){const v=VM,id=++v.n,ch=vch();let fin;const p=new Promise(done=>{fin=done;v.jobs[id]={ch,out:onOut||(()=>{}),done};try{v.f.contentWindow.postMessage({vm:1,op:'run',ch,id,line},'*')}catch(e){delete v.jobs[id];done({failed:1})}});
+  p.cancel=()=>{if(v.jobs[id]){try{v.f.contentWindow.postMessage({vm:1,op:'key',ch,text:'\x03'},'*')}catch(e){}setTimeout(()=>{if(v.jobs[id]){delete v.jobs[id];fin({code:130})}},1500)}};return p}
+function vmFree(x,nm){if(!VM||!VM.ok){x.err(nm+': turn Linux on first. Type: linux');return false}if(vbusy(vch())){x.err(nm+': this tab is busy with another command.');return false}return true}
+async function vmPut(x,name,bytes){if(VM.qp)await VM.qp;if(!vmFree(x,'upload'))return 1;const v=VM,safe=String(name).replace(/[^\w.+-]+/g,'_').replace(/^[-.]+/,'')||'file',kch=vch(),key=t=>v.f.contentWindow.postMessage({vm:1,op:'key',ch:kch,text:t},'*');
   if(v.full){const cwd=String(await vmQuery('pwd')||'').trim();if(/^\/[\w.+\/-]*$/.test(cwd)){const id=++v.n,copy=bytes.slice().buffer;
       const r=await new Promise(done=>{v.jobs[id]={out(){},done};try{v.f.contentWindow.postMessage({vm:1,op:'put',id,path:(cwd==='/'?'':cwd)+'/'+safe,buf:copy},'*',[copy])}catch(e){delete v.jobs[id];done({failed:1})}});
       if(r.put){const n=parseInt(String(await vmQuery('wc -c < '+safe)||'').trim(),10);if(n===bytes.length){v.cmds=null;x.print(safe+'  '+num(bytes.length)+' bytes, in the current Linux folder');return 0}}}}
@@ -1480,6 +1493,40 @@ C('download','files','Save a file from Linux to this device.',async(a,x)=>{if(!a
   if(b.length!==n)return x.err('download: the file arrived incomplete. Try again.');const name=String(a[0]).split('/').filter(Boolean).pop()||'file';download(name,new Blob([b]));x.print('Saved '+name+', '+num(n)+' bytes');return 0},{u:'download <file>'});
 term.addEventListener('dragover',e=>{if(VM&&VM.ok&&e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
 term.addEventListener('drop',e=>{if(!VM||!VM.ok||!e.dataTransfer||!e.dataTransfer.files.length)return;e.preventDefault();dropped=[...e.dataTransfer.files];submit('upload')});
+
+/* ---------- tabs: up to three Linux shells side by side ---------- */
+/* Each tab has its own shell in the machine and its own screen of output. A command that is still running
+   when you leave a tab keeps running there and keeps writing to that tab. */
+var TABS=[{n:1,ch:0,el:out,machine:'cli',job:null}],CUR=0;
+const tabBar=el('div','bar');tabBar.id='tabs';tabBar.style.display='none';term.insertBefore(tabBar,pl);
+function tabDraw(){tabBar.textContent='';if(TABS.length<2){tabBar.style.display='none';return}tabBar.style.display='';
+  TABS.forEach((t,i)=>{const b=el('button','b'+(i===CUR?' on':''),'tab '+t.n+(t.job&&i!==CUR?' *':''));b.type='button';b.addEventListener('click',e=>{e.stopPropagation();tabGo(i);inp.focus({preventScroll:true})});tabBar.append(b)});
+  if(TABS.length<3){const b=el('button','b','+');b.type='button';b.setAttribute('aria-label','new tab');b.addEventListener('click',e=>{e.stopPropagation();tabDo('new');inp.focus({preventScroll:true})});tabBar.append(b)}}
+function tabGo(i){if(i===CUR||!TABS[i])return true;const a=TABS[CUR];
+  if(S.busy||S.reader||S.live||S.scr){if(S.busy&&a.job&&!S.reader&&!S.live&&!S.scr)a.job.leave();else return false}
+  a.machine=S.machine;a.el.style.display='none';CUR=i;const b=TABS[i];out=b.el;b.el.style.display='';S.machine=b.machine;S.vmIn=b.job?b.job.feed:null;setPS(basePS());setVal('');tabDraw();
+  requestAnimationFrame(()=>{term.scrollTop=term.scrollHeight;stick()});return true}
+function tabStop(){const t=TABS[CUR];if(!t.job)return false;t.job.stop();return true}
+function tabClose(i){if(i<=0||!TABS[i])return;const t=TABS[i];if(CUR===i){S.vmIn=null;a0();}function a0(){t.el.style.display='none';CUR=0;out=TABS[0].el;out.style.display='';S.machine=TABS[0].machine;S.vmIn=TABS[0].job?TABS[0].job.feed:null;setPS(basePS())}
+  try{VM.f.contentWindow.postMessage({vm:1,op:'key',ch:t.ch,text:'\x03'},'*');VM.f.contentWindow.postMessage({vm:1,op:'key',ch:t.ch,text:'exit\n'},'*')}catch(e){}
+  t.el.remove();TABS.splice(i,1);if(CUR>i)CUR--;tabDraw();requestAnimationFrame(()=>{term.scrollTop=term.scrollHeight;stick()})}
+function tabsReset(){while(TABS.length>1){const t=TABS.pop();t.el.remove()}CUR=0;out=TABS[0].el;out.style.display='';TABS[0].job=null;tabDraw()}
+/* Output from a background job (a command ended with &) arrives on its own and is added to its tab. */
+function tabBg(ch,text){const t=TABS.find(k=>k.ch===ch);if(!t)return;const b=el('div','blk');b.append(el('div','o',ansi(text.replace(/\r\n/g,'\n').replace(/\r/g,'')).replace(/^\n+|\n+$/g,'')));t.el.append(b);if(t===TABS[CUR])follow(b);else tabDraw()}
+function tabSay(t,cls){const b=el('div','blk');b.append(el('div','o '+(cls||'m'),t));out.append(b);follow(b)}
+/* tabDo runs outside a command, so it also works while a program is running in the current tab. */
+async function tabDo(k){k=String(k||'').toLowerCase();
+  if(k==='close'){if(CUR===0)return tabSay('tab: tab 1 stays. exit leaves Linux.','e');tabClose(CUR);return}
+  if(/^[1-3]$/.test(k)){const i=TABS.findIndex(t=>t.n===+k);if(i<0)return tabSay('tab: there is no tab '+k+'. tab new opens one.','e');if(i!==CUR&&!tabGo(i))tabSay('tab: finish or stop the running command first.','e');return}
+  if(k==='new'||(!k&&TABS.length<2)){if(TABS.length>=3)return tabSay('tab: three tabs is the most.','e');const ch=[1,2].find(c=>!TABS.some(t=>t.ch===c)),n=[2,3].find(c=>!TABS.some(t=>t.n===c));
+    for(let i=0;i<40&&VM&&!VM.chok[ch];i++)await new Promise(r=>setTimeout(r,250));if(!VM||!VM.chok[ch])return tabSay('tab: the new shell did not start. Try again in a moment.','e');
+    const d=el('div','tabout');d.style.display='none';d.addEventListener('click',runBtn);term.insertBefore(d,tabBar);TABS.push({n,ch,el:d,machine:'vm',job:null});
+    if(!tabGo(TABS.length-1)){TABS.pop();d.remove();return tabSay('tab: finish or stop the running command first.','e')}
+    tabSay('tab '+n+': another shell in the same Linux. tab 1 goes back. exit closes this tab.');return}
+  if(!k){tabGo((CUR+1)%TABS.length);return}
+  tabSay('usage: tab [new|1|2|3|close]','e')}
+var TABRE=/^\s*tabs?(\s+(new|close|[1-3]))?\s*$/i;
+C('tab tabs','system views','Open or switch a Linux tab. Each tab is its own shell.',(a,x)=>{if(!VM||!VM.ok)return x.err('tab: turn Linux on first. Type: linux');setTimeout(()=>tabDo(a[0]),0);return 0},{u:'tab [new|1|2|3|close]'});
 
 /* ---------- system views ---------- */
 const GY='system views';
