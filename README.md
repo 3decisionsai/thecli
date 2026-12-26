@@ -315,6 +315,31 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
 - `npm install <name>` - Load a pure JavaScript package into this tab for the js prompt.
 
+### travel
+
+- `flight <airline and number>   example: flight UA1` - Where a flight is now.
+- `holidays <country code> [year]   example: holidays JP` - Public holidays in a country.
+- `advisory [country]   example: advisory Japan` - US travel advisory for a country.
+- `alerts <US state code>   example: alerts CA` - Active weather alerts for a US state.
+
+### markets
+
+- `stock <symbol or company>   example: stock AAPL` - Price and day range for a stock symbol.
+- `crypto <coin>   example: crypto bitcoin` - Price and one-day change of a coin.
+
+### health and science
+
+- `drug <name>   example: drug ibuprofen` - What a medicine is for, and its warnings, from the official label.
+- `recalls <product or company>   example: recalls spinach` - Recent US drug and food recalls that match a word.
+- `trials <condition or treatment>   example: trials EGFR lung cancer` - Clinical trials for a condition or treatment.
+- `pubmed <words>   example: pubmed osimertinib resistance` - Medical research papers for a search.
+- `arxiv <words>   example: arxiv protein folding` - Recent research preprints for a search.
+- `papers <words>   example: papers attention is all you need` - Research papers in any field, with citation counts.
+
+### posts
+
+- `x <post link or @name>   example: x @jack` - Read a post or a profile on X.
+
 ### node box
 
 - `box <command>   example: box 'ls /node_modules | head'` - Run a shell command inside the Node box.
@@ -442,7 +467,7 @@ Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rul
 
 ## Data sources
 
-Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages) and, in v2, the npm registry.
+Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages), the npm registry, adsb.lol (aircraft positions), Nager.Date (holidays), the US Department of State (travel advisories), the US National Weather Service (alerts), Yahoo Finance (stock quotes), CoinGecko (coin prices), openFDA (drug labels and recalls), ClinicalTrials.gov, PubMed, arXiv, OpenAlex and FxTwitter (posts on X). Sources that turn browsers away are asked through the relay.
 
 ## Terms
 

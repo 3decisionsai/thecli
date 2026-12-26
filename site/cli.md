@@ -181,6 +181,31 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `brandfacts <brand or domain>` - Look up a brand, its products, or search the Brand Facts registry.
 - `npm install <name>` - Install and run packages in the Node box.
 
+## travel
+
+- `flight <airline and number>   example: flight UA1` - Where a flight is now.
+- `holidays <country code> [year]   example: holidays JP` - Public holidays in a country.
+- `advisory [country]   example: advisory Japan` - US travel advisory for a country.
+- `alerts <US state code>   example: alerts CA` - Active weather alerts for a US state.
+
+## markets
+
+- `stock <symbol or company>   example: stock AAPL` - Price and day range for a stock symbol.
+- `crypto <coin>   example: crypto bitcoin` - Price and one-day change of a coin.
+
+## health and science
+
+- `drug <name>   example: drug ibuprofen` - What a medicine is for, and its warnings, from the official label.
+- `recalls <product or company>   example: recalls spinach` - Recent US drug and food recalls that match a word.
+- `trials <condition or treatment>   example: trials EGFR lung cancer` - Clinical trials for a condition or treatment.
+- `pubmed <words>   example: pubmed osimertinib resistance` - Medical research papers for a search.
+- `arxiv <words>   example: arxiv protein folding` - Recent research preprints for a search.
+- `papers <words>   example: papers attention is all you need` - Research papers in any field, with citation counts.
+
+## posts
+
+- `x <post link or @name>   example: x @jack` - Read a post or a profile on X.
+
 ## node box
 
 - `box <command>   example: box 'ls /node_modules | head'` - Run a shell command inside the Node box.

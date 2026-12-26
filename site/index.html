@@ -1196,6 +1196,117 @@ C('npm',GN,'Install and run packages in the Node box.',async(a,x)=>{
   /* npm brandfacts, npm exec brandfacts and npm x brandfacts run the built-in package, as npx does. */
   {const b=/^(exec|x)$/.test(a[0]||'')?a.slice(1).filter(t=>t!=='--'):a;if(b.length&&PKGS[b[0]])return x.run(['npx',...b])}
   if(!a.length)return x.print('npm in the Node box: npm install <name>, npm ls, npm run <script>. Then: npx <name> or node -e "require(\'<name>\')"');const st=await boxRun(x,{op:'run',argv:['npm',...a]},true);x.src('npm registry, run by almostnode in a sandboxed frame');return st},{u:'npm install <name>'});
+/* ---------- open data: travel, markets, health and science, posts. Every source answers with no key ---------- */
+const GTR='travel',GM='markets',GHS='health and science',GX='posts';
+/* rj asks through the relay, for sources that answer servers and turn browsers away. */
+async function rj(url,x,text){const ask=()=>relay({url,method:'GET',headers:{accept:text?'*/*':'application/json'}},x);let r=await ask();if(r.status===429||r.status>=500){await new Promise(f=>setTimeout(f,1500));r=await ask()}
+  if(r.status===404){const e=new Error('no result found.');e.status=404;throw e}if(r.status>=400)throw new Error('the source is busy. Try again in a minute.');
+  if(text)return r.body;try{return JSON.parse(r.body)}catch(e){throw new Error('the source sent an answer this command cannot read.')}}
+const plain=s=>String(s==null?'':s).replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&rsquo;|&apos;/g,"'").replace(/\s+/g,' ').trim();
+const dday=d=>{const t=new Date(d);return isNaN(t)?String(d||''):t.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'})};
+const sgn=n=>(n>0?'+':'')+n.toFixed(2);
+
+/* travel */
+const AIRL={UA:'UAL',AA:'AAL',DL:'DAL',WN:'SWA',B6:'JBU',AS:'ASA',NK:'NKS',F9:'FFT',HA:'HAL',AC:'ACA',WS:'WJA',BA:'BAW',VS:'VIR',LH:'DLH',AF:'AFR',KL:'KLM',IB:'IBE',LX:'SWR',AY:'FIN',EI:'EIN',SK:'SAS',TP:'TAP',TK:'THY',EK:'UAE',QR:'QTR',EY:'ETD',SQ:'SIA',CX:'CPA',NH:'ANA',JL:'JAL',KE:'KAL',QF:'QFA',NZ:'ANZ',AM:'AMX',LA:'LAN',AV:'AVA',FR:'RYR',U2:'EZY'};
+C('flight',GTR,'Where a flight is now.',async(a,x)=>{let c=a.join('').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c)return usage(x);
+  const tries=[c],m=/^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/.exec(c);if(m&&AIRL[m[1]])tries.unshift(AIRL[m[1]]+m[2]);let f=null;
+  for(let i=0;i<tries.length;i++){const t=tries[i];let j;try{j=await rj('https://api.adsb.lol/v2/callsign/'+t,x)}catch(e){if(e instanceof Int||i===0)throw e;break}f=(j.ac||[])[0];if(f){c=t;break}if(i<tries.length-1)await new Promise(r=>setTimeout(r,1100))}
+  if(!f)return x.err('flight: '+c+' is not in the air right now. Use the airline and number, such as UA1 or BAW117.');
+  x.head(String(f.flight||c).trim()+(f.t?'  '+f.t:'')+(f.r?'  '+f.r:''));
+  if(f.alt_baro!=null)x.print(pad('altitude',10)+(f.alt_baro==='ground'?'on the ground':num(f.alt_baro)+' ft'));
+  if(f.gs!=null)x.print(pad('speed',10)+Math.round(f.gs)+' kt, '+Math.round(f.gs*1.852)+' km/h');
+  if(f.track!=null)x.print(pad('heading',10)+Math.round(f.track)+' degrees');
+  if(typeof f.lat==='number'&&typeof f.lon==='number'){x.print(pad('position',10)+f.lat.toFixed(3)+', '+f.lon.toFixed(3));x.link('open on a map','https://www.openstreetmap.org/?mlat='+f.lat.toFixed(4)+'&mlon='+f.lon.toFixed(4)+'#map=7/'+f.lat.toFixed(3)+'/'+f.lon.toFixed(3))}
+  x.src('adsb.lol, live aircraft positions');return 0},{u:'flight <airline and number>   example: flight UA1'});
+C('holidays',GTR,'Public holidays in a country.',async(a,x)=>{const cc=(a[0]||'').toUpperCase();if(!/^[A-Z]{2}$/.test(cc))return usage(x);
+  const given=/^\d{4}$/.test(a[1]||''),y=given?+a[1]:new Date().getFullYear(),bad=()=>x.err('holidays: no country with the code '+cc+'. Use two letters, such as US, GB or JP.');
+  const one=async yr=>{try{const j=await getj('https://date.nager.at/api/v3/PublicHolidays/'+yr+'/'+cc,x);return Array.isArray(j)?j:null}catch(e){if(e instanceof Int)throw e;return null}};
+  let l=await one(y);if(!l)return bad();if(!given){const t=new Date().toISOString().slice(0,10);l=l.filter(h=>h.date>=t);if(l.length<4){const n=await one(y+1);if(n)l=l.concat(n)}l=l.slice(0,10)}
+  {const seen=new Set();l=l.filter(h=>{const k=h.date+h.name;if(seen.has(k))return false;seen.add(k);return true})}
+  x.head((given?'Public holidays in '+cc+', '+y:'Next public holidays in '+cc));
+  for(const h of l){const d=new Date(h.date+'T00:00:00Z');x.print(pad(d.toLocaleDateString('en-US',{weekday:'short',year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}),19)+cut(h.name+(h.localName&&h.localName!==h.name?'  ('+h.localName+')':''),80))}
+  x.src('Nager.Date');return 0},{u:'holidays <country code> [year]   example: holidays JP'});
+C('advisory',GTR,'US travel advisory for a country.',async(a,x)=>{const q=a.join(' ').toLowerCase().trim(),j=await rj('https://cadataapi.state.gov/api/TravelAdvisories',x);if(!Array.isArray(j))throw new Error('the source sent an answer this command cannot read.');
+  const lv=t=>+((/Level (\d)/.exec(t)||[])[1]||0);
+  if(!q){x.head('US travel advisories');for(const n of [4,3,2,1])x.print('Level '+n+'  '+pad(['','normal precautions','increased caution','reconsider travel','do not travel'][n],20)+j.filter(e=>lv(e.Title)===n).length+' places');
+    x.head('Level 4: do not travel');x.print(j.filter(e=>lv(e.Title)===4).map(e=>e.Title.split(' - ')[0]).sort().join(', '));x.src('US Department of State');return 0}
+  const name=e=>String(e.Title||'').split(' - ')[0].toLowerCase(),e=j.find(e=>name(e)===q)||j.find(e=>name(e).startsWith(q))||j.find(e=>name(e).includes(q));
+  if(!e)return x.err('advisory: no advisory for "'+cut(q,40)+'". Use the country name, such as Japan or Mexico.');
+  x.head(e.Title);x.print('updated '+dday(e.Updated||e.Published));x.print(cut(plain(e.Summary),700));if(e.Link)x.link('full advisory',e.Link);x.src('US Department of State');return 0},{u:'advisory [country]   example: advisory Japan'});
+C('alerts',GTR,'Active weather alerts for a US state.',async(a,x)=>{const s=(a[0]||'').toUpperCase();if(!/^[A-Z]{2}$/.test(s))return usage(x);let j;
+  try{j=await getj('https://api.weather.gov/alerts/active?area='+s,x)}catch(e){if(e.status===400||e.status===404)return x.err('alerts: '+s+' is not a US state code. Example: alerts CA');throw e}
+  const f=j.features||[];x.head(f.length+' active alert'+(f.length===1?'':'s')+' in '+s);
+  for(const t of f.slice(0,12)){const p=t.properties||{};x.print(pad(cut(p.event||'',34),35)+pad(p.severity||'',10)+(p.ends||p.expires?'until '+new Date(p.ends||p.expires).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''));x.mute('  '+cut(p.areaDesc||'',110))}
+  x.src('US National Weather Service');return 0},{u:'alerts <US state code>   example: alerts CA'});
+
+/* markets */
+C('stock quote',GM,'Price and day range for a stock symbol.',async(a,x)=>{let s=a.join(' ').trim();if(!s)return usage(x);
+  const chart=async t=>{const j=await rj('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(t.toUpperCase())+'?range=1d&interval=1d',x);return j&&j.chart&&j.chart.result&&j.chart.result[0]&&j.chart.result[0].meta};
+  let m=null;if(/^[\w.^=-]{1,12}$/.test(s)){try{m=await chart(s)}catch(e){if(e instanceof Int)throw e}}
+  if(!m||m.regularMarketPrice==null){let r;try{r=await rj('https://query1.finance.yahoo.com/v1/finance/search?q='+encodeURIComponent(s)+'&quotesCount=5&newsCount=0',x)}catch(e){if(e instanceof Int)throw e;r={}}
+    const q=(r.quotes||[]).find(q=>q.symbol&&/EQUITY|ETF|INDEX|MUTUALFUND/.test(q.quoteType||''));if(!q)return x.err('stock: nothing found for "'+cut(s,30)+'". Use a symbol such as AAPL, or a company name.');m=await chart(q.symbol)}
+  if(!m||m.regularMarketPrice==null)return x.err('stock: no price for "'+cut(s,30)+'".');
+  const p=m.regularMarketPrice,pc=m.chartPreviousClose??m.previousClose,cur=m.currency||'';x.head((m.longName||m.shortName||m.symbol)+'  ('+m.symbol+')');
+  x.print(pad('price',12)+num(p)+' '+cur+(pc?'   '+sgn(p-pc)+'  '+sgn((p-pc)/pc*100)+'%':''));
+  if(m.regularMarketDayLow!=null)x.print(pad('day',12)+num(m.regularMarketDayLow)+' to '+num(m.regularMarketDayHigh));
+  if(m.fiftyTwoWeekLow!=null)x.print(pad('52 weeks',12)+num(m.fiftyTwoWeekLow)+' to '+num(m.fiftyTwoWeekHigh));
+  if(m.regularMarketVolume!=null)x.print(pad('volume',12)+num(m.regularMarketVolume));
+  x.print(pad('market',12)+(m.fullExchangeName||m.exchangeName||'')+(m.regularMarketTime?', as of '+new Date(m.regularMarketTime*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''));
+  x.src('Yahoo Finance. Prices can be delayed.');return 0},{u:'stock <symbol or company>   example: stock AAPL'});
+C('crypto coin',GM,'Price and one-day change of a coin.',async(a,x)=>{const s=a.join(' ').trim();if(!s)return usage(x);
+  const r=await getj('https://api.coingecko.com/api/v3/search?query='+encodeURIComponent(s),x),lc=s.toLowerCase(),L=r.coins||[],rank=c=>c.market_cap_rank||1e9,c=L.find(c=>String(c.id).toLowerCase()===lc||String(c.name).toLowerCase()===lc)||L.filter(c=>String(c.symbol).toLowerCase()===lc).sort((p,q)=>rank(p)-rank(q))[0]||L[0];
+  if(!c)return x.err('crypto: no coin found for "'+cut(s,30)+'". Example: crypto bitcoin');
+  const j=await getj('https://api.coingecko.com/api/v3/simple/price?ids='+encodeURIComponent(c.id)+'&vs_currencies=usd&include_24hr_change=true&include_market_cap=true',x),d=j[c.id]||{};if(d.usd==null)return x.err('crypto: no price for '+c.name+'.');
+  x.head(c.name+'  ('+String(c.symbol).toUpperCase()+')');x.print(pad('price',12)+'$'+(d.usd<1?d.usd:num(d.usd))+(d.usd_24h_change!=null?'   '+sgn(d.usd_24h_change)+'% in 24 hours':''));
+  if(d.usd_market_cap)x.print(pad('market cap',12)+'$'+num(Math.round(d.usd_market_cap)));if(c.market_cap_rank)x.print(pad('rank',12)+c.market_cap_rank);x.src('CoinGecko');return 0},{u:'crypto <coin>   example: crypto bitcoin'});
+
+/* health and science */
+const HNOTE='From the official label. Information only: ask a pharmacist or doctor before acting on it.';
+C('drug',GHS,'What a medicine is for, and its warnings, from the official label.',async(a,x)=>{const s=a.join(' ').trim().replace(/["\\]/g,'');if(!s)return usage(x);let j;
+  try{j=await getj('https://api.fda.gov/drug/label.json?search=(openfda.brand_name:"'+encodeURIComponent(s)+'"+openfda.generic_name:"'+encodeURIComponent(s)+'")&limit=1',x)}catch(e){if(e.status===404)return x.err('drug: no label found for "'+cut(s,40)+'". Use the brand or generic name, such as ibuprofen.');throw e}
+  const d=(j.results||[])[0];if(!d)return x.err('drug: no label found for "'+cut(s,40)+'".');const o=d.openfda||{},one=k=>d[k]&&plain(Array.isArray(d[k])?d[k].join(' '):d[k]).replace(/^(purpose|uses?|warnings?( and precautions)?|do not use|contraindications|indications (and|&) usage|boxed warning|\d+(\.\d+)?)\s*:?\s+(?=[A-Z0-9])/i,'').replace(/^(\d+(\.\d+)?\s+)?(INDICATIONS (AND|&) USAGE|CONTRAINDICATIONS|WARNINGS( AND PRECAUTIONS)?)\s+/,'');
+  x.head((o.brand_name||[s])[0]+(o.generic_name?'  ('+String(o.generic_name[0]).toLowerCase()+')':''));
+  if(o.manufacturer_name)x.print(pad('maker',10)+cut(o.manufacturer_name[0],70));if(o.route)x.print(pad('route',10)+String(o.route.join(', ')).toLowerCase());if(o.product_type)x.print(pad('type',10)+String(o.product_type[0]).toLowerCase());
+  const use=one('purpose')||one('indications_and_usage'),box=one('boxed_warning'),warn=one('warnings')||one('warnings_and_cautions'),stop=one('do_not_use')||one('contraindications');
+  if(use){x.head('used for');x.print(cut(use,600))}if(box){x.head('boxed warning');x.print(cut(box,600))}if(stop){x.head('do not use');x.print(cut(stop,500))}if(warn){x.head('warnings');x.print(cut(warn,600))}
+  x.mute(HNOTE);x.src('openFDA drug labels (US Food and Drug Administration)');return 0},{u:'drug <name>   example: drug ibuprofen'});
+C('recalls',GHS,'Recent US drug and food recalls that match a word.',async(a,x)=>{const s=a.join(' ').trim().replace(/["\\]/g,'');if(!s)return usage(x);
+  const one=async k=>{try{const j=await getj('https://api.fda.gov/'+k+'/enforcement.json?search="'+encodeURIComponent(s)+'"&sort=report_date:desc&limit=5',x);return (j.results||[]).map(r=>({...r,kind:k}))}catch(e){if(e instanceof Int)throw e;return []}};
+  const l=[...(await one('drug')),...(await one('food'))].sort((p,q)=>String(q.report_date).localeCompare(String(p.report_date))).slice(0,8);if(!l.length)return x.print('No recalls found for "'+cut(s,40)+'".');
+  x.head('Recalls that match "'+cut(s,40)+'"');for(const r of l){const d=String(r.report_date||'');x.print(pad(d.replace(/^(\d{4})(\d\d)(\d\d)$/,'$1-$2-$3'),12)+pad(r.kind,6)+pad(r.classification||'',11)+cut(r.recalling_firm||'',40));x.print('  '+cut(plain(r.product_description),110));x.mute('  '+cut(plain(r.reason_for_recall),110))}
+  x.src('openFDA enforcement reports (US Food and Drug Administration)');return 0},{u:'recalls <product or company>   example: recalls spinach'});
+C('trials',GHS,'Clinical trials for a condition or treatment.',async(a,x)=>{const s=a.join(' ').trim();if(!s)return usage(x);
+  const j=await getj('https://clinicaltrials.gov/api/v2/studies?query.term='+encodeURIComponent(s)+'&pageSize=8&countTotal=true&fields=NCTId,BriefTitle,OverallStatus,Phase',x),l=j.studies||[];
+  if(!l.length)return x.print('No trials found for "'+cut(s,40)+'".');x.head(num(j.totalCount||l.length)+' trials for "'+cut(s,40)+'"');
+  for(const t of l){const p=t.protocolSection||{},id=(p.identificationModule||{}).nctId||'',ph=((p.designModule||{}).phases||[]).join('/').replace(/PHASE/g,'phase ').toLowerCase();
+    x.link(id,'https://clinicaltrials.gov/study/'+id,'');x.print('  '+String((p.statusModule||{}).overallStatus||'').toLowerCase().replace(/_/g,' ')+(ph?', '+ph:''));x.print('  '+cut((p.identificationModule||{}).briefTitle||'',120))}
+  x.src('ClinicalTrials.gov (US National Library of Medicine)');return 0},{u:'trials <condition or treatment>   example: trials EGFR lung cancer'});
+C('pubmed',GHS,'Medical research papers for a search.',async(a,x)=>{const s=a.join(' ').trim();if(!s)return usage(x);const E='https://eutils.ncbi.nlm.nih.gov/entrez/eutils/';
+  const r=await getj(E+'esearch.fcgi?db=pubmed&retmode=json&retmax=6&sort=relevance&term='+encodeURIComponent(s),x),ids=((r.esearchresult||{}).idlist)||[];if(!ids.length)return x.print('No papers found for "'+cut(s,40)+'".');
+  const j=await getj(E+'esummary.fcgi?db=pubmed&retmode=json&id='+ids.join(','),x),R=j.result||{};x.head(num((r.esearchresult||{}).count||ids.length)+' papers for "'+cut(s,40)+'"');
+  for(const id of ids){const p=R[id];if(!p)continue;x.print(cut(plain(p.title),150));x.link('pubmed.ncbi.nlm.nih.gov/'+id,'https://pubmed.ncbi.nlm.nih.gov/'+id+'/','  '+cut(((p.authors||[])[0]||{}).name||'',24)+((p.authors||[]).length>1?' et al.':'')+', '+cut(p.source||'',30)+', '+String(p.pubdate||'').slice(0,4)+'  ')}
+  x.src('PubMed (US National Library of Medicine)');return 0},{u:'pubmed <words>   example: pubmed osimertinib resistance'});
+C('arxiv',GHS,'Recent research preprints for a search.',async(a,x)=>{const s=a.join(' ').trim();if(!s)return usage(x);
+  const t=await rj('https://export.arxiv.org/api/query?search_query='+encodeURIComponent('all:'+s)+'&max_results=6&sortBy=relevance',x,true),doc=new DOMParser().parseFromString(t,'application/xml'),l=[...doc.getElementsByTagName('entry')];
+  if(!l.length)return x.print('No preprints found for "'+cut(s,40)+'".');const g=(e,n)=>{const v=e.getElementsByTagName(n)[0];return v?plain(v.textContent):''};x.head('Preprints for "'+cut(s,40)+'"');
+  for(const e of l){const au=[...e.getElementsByTagName('author')].map(n=>g(n,'name')),id=g(e,'id').replace(/^http:/,'https:');x.print(cut(g(e,'title'),150));x.link(id.replace(/^https:\/\//,''),id,'  '+cut(au[0]||'',24)+(au.length>1?' et al.':'')+', '+g(e,'published').slice(0,10)+'  ')}
+  x.src('arXiv');return 0},{u:'arxiv <words>   example: arxiv protein folding'});
+C('papers',GHS,'Research papers in any field, with citation counts.',async(a,x)=>{const s=a.join(' ').trim();if(!s)return usage(x);
+  const j=await getj('https://api.openalex.org/works?per-page=6&search='+encodeURIComponent(s),x),l=j.results||[];if(!l.length)return x.print('No papers found for "'+cut(s,40)+'".');x.head(num((j.meta||{}).count||l.length)+' papers for "'+cut(s,40)+'"');
+  for(const p of l){const src=((p.primary_location||{}).source||{}).display_name||'',u=p.doi||p.id||'',au=(p.authorships||[]).map(n=>(n.author||{}).display_name||'');x.print(cut(plain(p.display_name||p.title),150));
+    x.link(String(u).replace(/^https:\/\//,''),u,'  '+cut(au[0]||'',24)+(au.length>1?' et al.':'')+', '+(p.publication_year||'')+(src?', '+cut(src,30):'')+', cited '+num(p.cited_by_count||0)+'  ')}
+  x.src('OpenAlex');return 0},{u:'papers <words>   example: papers attention is all you need'});
+
+/* posts */
+C('x tweet',GX,'Read a post or a profile on X.',async(a,x)=>{const s=(a[0]||'').trim();if(!s)return usage(x);const F='https://api.fxtwitter.com/';
+  const m=/(?:x|twitter)\.com\/(\w{1,15})\/status\/(\d+)/i.exec(s),u=m?null:(/^@?(\w{1,15})$/.exec(s)||/(?:x|twitter)\.com\/(\w{1,15})\/?(?:[?#].*)?$/i.exec(s));if(!m&&!u)return usage(x);
+  const say=(t,ind)=>{x.print(ind+(t.author?t.author.name+'  @'+t.author.screen_name:''));for(const ln of String(t.text||'').split('\n'))x.print(ind+ln);
+    x.mute(ind+dday(t.created_at)+'   '+num(t.replies||0)+' replies, '+num(t.retweets||0)+' reposts, '+num(t.likes||0)+' likes'+(t.views?', '+num(t.views)+' views':''));const med=((t.media||{}).all||[]).length;if(med)x.mute(ind+med+' photo'+(med===1?'':'s')+' or video'+(med===1?'':'s')+' attached')};
+  let j;try{j=await getj(F+(m?m[1]+'/status/'+m[2]:u[1]),x)}catch(e){if(e.status===404)return x.err('x: that '+(m?'post':'profile')+' could not be read.');throw e}
+  if(m){const t=j.tweet;if(!t)return x.err('x: that post was not found.');say(t,'');if(t.quote){x.print('');x.mute('quoting:');say(t.quote,'  ')}x.link('open the post',t.url||s)}
+  else{const p=j.user;if(!p)return x.err('x: that profile was not found.');x.head(p.name+'  @'+p.screen_name);if(p.description)x.print(plain(p.description));
+    x.print(num(p.followers||0)+' followers, '+num(p.following||0)+' following, '+num(p.tweets||0)+' posts');if(p.joined)x.mute('joined '+dday(p.joined));x.link('open the profile',p.url||'https://x.com/'+p.screen_name)}
+  x.src('FxTwitter');return 0},{u:'x <post link or @name>   example: x @jack'});
 
 /* ---------- the Node box: real npm, npx and node in a sandboxed frame ---------- */
 /* A full Node runtime (almostnode, MIT) runs inside a sandboxed frame with its own empty origin.
