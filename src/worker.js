@@ -259,6 +259,8 @@ async function mobian(request, env, site) {
     if (!AGENT_EXACT.some(re => re.test(ua)) && !AGENT_TOKENS.some(t => lower.includes(t))) return null;
     const headers = new Headers({ 'user-agent': ua });
     for (const h of ['accept', 'accept-language', 'signature', 'signature-input', 'signature-agent']) { const v = request.headers.get(h); if (v) headers.set(h, v); }
+    /* An agent whose Accept header names text/html (as a browser's does) is asking for HTML, so it gets the slim HTML page. Others get Markdown. */
+    if (/(^|,)\s*text\/html\b/i.test(request.headers.get('accept') || '')) headers.set('accept', 'text/html');
     /* The gateway knows this site as thecli.ai; www and test addresses are named the same way. */
     headers.set('x-mobian-original-host', 'thecli.ai');
     const ip = request.headers.get('cf-connecting-ip'); if (ip) headers.set('x-forwarded-for', ip);
