@@ -137,6 +137,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 ### start
 
+- `try` - Six things to try, with no commands to learn.
 - `help [command]` - List every command.
 - `man <command>` - Explain one command.
 - `about` - What this site is.
@@ -317,7 +318,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 ### travel
 
-- `flight <airline and number>   example: flight UA1` - Where a flight is now.
+- `flight <airline and number>   example: flight UA1` - The route of a flight, and where it is if it is in the air.
 - `holidays <country code> [year]   example: holidays JP` - Public holidays in a country.
 - `advisory [country]   example: advisory Japan` - US travel advisory for a country.
 - `alerts <US state code>   example: alerts CA` - Active weather alerts for a US state.
@@ -467,7 +468,7 @@ Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rul
 
 ## Data sources
 
-Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages), the npm registry, adsb.lol (aircraft positions), Nager.Date (holidays), the US Department of State (travel advisories), the US National Weather Service (alerts), Yahoo Finance (stock quotes), CoinGecko (coin prices), openFDA (drug labels and recalls), ClinicalTrials.gov, PubMed, arXiv, OpenAlex and FxTwitter (posts on X). Sources that turn browsers away are asked through the relay.
+Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages), the npm registry, adsbdb (flight routes), adsb.lol (aircraft positions), Nager.Date (holidays), the US Department of State (travel advisories), the US National Weather Service (alerts), Yahoo Finance (stock quotes), CoinGecko (coin prices), openFDA (drug labels and recalls), ClinicalTrials.gov, PubMed, arXiv, OpenAlex and FxTwitter (posts on X). Sources that turn browsers away are asked through the relay.
 
 ## Terms
 

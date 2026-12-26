@@ -11,6 +11,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 - `source` - Repository link and license.
 - `theme [dark|light]` - Switch between dark and light.
 - `clear` - Clear the screen.
+- `try` - Six things to try, with no commands to learn.
 
 ## shell
 
@@ -183,7 +184,7 @@ Every command runs in the browser tab. Linux, Node and Python run in sandboxes t
 
 ## travel
 
-- `flight <airline and number>   example: flight UA1` - Where a flight is now.
+- `flight <airline and number>   example: flight UA1` - The route of a flight, and where it is if it is in the air.
 - `holidays <country code> [year]   example: holidays JP` - Public holidays in a country.
 - `advisory [country]   example: advisory Japan` - US travel advisory for a country.
 - `alerts <US state code>   example: alerts CA` - Active weather alerts for a US state.

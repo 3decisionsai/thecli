@@ -342,7 +342,7 @@ inp.addEventListener('keydown',e=>{const k=e.key,L=S.live;
   if(k==='Tab'){e.preventDefault();complete();return}
   if(k==='ArrowRight'&&gShown&&(inp.selectionStart??0)===inp.value.length){e.preventDefault();gTake();return}});
 function runBtn(e){const b=e.target.closest('button[data-run],button[data-fill]');if(!b)return;
-  if(b.dataset.fill){setVal(b.dataset.fill);inp.focus();follow()}else submit(b.dataset.run)}
+  if(b.dataset.fill){setVal(b.dataset.fill);inp.focus();follow()}else{/* A pick that asks a question opens the keyboard in the same tap. */if(/^try \w/.test(b.dataset.run)&&b.dataset.run!=='try games')inp.focus();submit(b.dataset.run)}}
 out.addEventListener('click',runBtn);
 {let sx=0,sy=0,stt=0;term.addEventListener('touchstart',e=>{const t=e.changedTouches[0];sx=t.clientX;sy=t.clientY;stt=Date.now()},{passive:true});
   term.addEventListener('touchend',e=>{if(!gShown||S.live||S.scr)return;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(dx>45&&Math.abs(dy)<35&&Date.now()-stt<700&&!String(W.getSelection()))gTake()},{passive:true})}
@@ -1208,16 +1208,23 @@ const sgn=n=>(n>0?'+':'')+n.toFixed(2);
 
 /* travel */
 const AIRL={UA:'UAL',AA:'AAL',DL:'DAL',WN:'SWA',B6:'JBU',AS:'ASA',NK:'NKS',F9:'FFT',HA:'HAL',AC:'ACA',WS:'WJA',BA:'BAW',VS:'VIR',LH:'DLH',AF:'AFR',KL:'KLM',IB:'IBE',LX:'SWR',AY:'FIN',EI:'EIN',SK:'SAS',TP:'TAP',TK:'THY',EK:'UAE',QR:'QTR',EY:'ETD',SQ:'SIA',CX:'CPA',NH:'ANA',JL:'JAL',KE:'KAL',QF:'QFA',NZ:'ANZ',AM:'AMX',LA:'LAN',AV:'AVA',FR:'RYR',U2:'EZY'};
-C('flight',GTR,'Where a flight is now.',async(a,x)=>{let c=a.join('').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c)return usage(x);
-  const tries=[c],m=/^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/.exec(c);if(m&&AIRL[m[1]])tries.unshift(AIRL[m[1]]+m[2]);let f=null;
-  for(let i=0;i<tries.length;i++){const t=tries[i];let j;try{j=await rj('https://api.adsb.lol/v2/callsign/'+t,x)}catch(e){if(e instanceof Int||i===0)throw e;break}f=(j.ac||[])[0];if(f){c=t;break}if(i<tries.length-1)await new Promise(r=>setTimeout(r,1100))}
-  if(!f)return x.err('flight: '+c+' is not in the air right now. Use the airline and number, such as UA1 or BAW117.');
-  x.head(String(f.flight||c).trim()+(f.t?'  '+f.t:'')+(f.r?'  '+f.r:''));
-  if(f.alt_baro!=null)x.print(pad('altitude',10)+(f.alt_baro==='ground'?'on the ground':num(f.alt_baro)+' ft'));
-  if(f.gs!=null)x.print(pad('speed',10)+Math.round(f.gs)+' kt, '+Math.round(f.gs*1.852)+' km/h');
-  if(f.track!=null)x.print(pad('heading',10)+Math.round(f.track)+' degrees');
-  if(typeof f.lat==='number'&&typeof f.lon==='number'){x.print(pad('position',10)+f.lat.toFixed(3)+', '+f.lon.toFixed(3));x.link('open on a map','https://www.openstreetmap.org/?mlat='+f.lat.toFixed(4)+'&mlon='+f.lon.toFixed(4)+'#map=7/'+f.lat.toFixed(3)+'/'+f.lon.toFixed(3))}
-  x.src('adsb.lol, live aircraft positions');return 0},{u:'flight <airline and number>   example: flight UA1'});
+C('flight',GTR,'The route of a flight, and where it is if it is in the air.',async(a,x)=>{let c=a.join('').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c)return usage(x);
+  const tries=[c],m=/^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/.exec(c);if(m&&AIRL[m[1]])tries.unshift(AIRL[m[1]]+m[2]);
+  /* the route: airline, origin and destination for a flight number, whether or not it is flying */
+  let rt=null;for(const t of tries){try{const j=await getj('https://api.adsbdb.com/v0/callsign/'+t,x);if(j&&j.response&&j.response.flightroute){rt=j.response.flightroute;break}}catch(e){if(e instanceof Int)throw e}}
+  let f=null,live=true;
+  for(let i=0;i<tries.length;i++){const t=tries[i];let j;try{j=await rj('https://api.adsb.lol/v2/callsign/'+t,x)}catch(e){if(e instanceof Int)throw e;if(i===0&&!rt)throw e;live=false;break}f=(j.ac||[])[0];if(f){c=t;break}if(i<tries.length-1)await new Promise(r=>setTimeout(r,1100))}
+  if(!f&&!rt)return x.err('flight: no flight '+c+' was found. Use the airline and number, such as UA1 or BAW117.');
+  const ap=p=>p?(p.municipality||p.name||'')+' ('+(p.iata_code||p.icao_code||'')+')':'';
+  x.head((rt?(rt.airline&&rt.airline.name?rt.airline.name+' ':'')+(rt.callsign_iata||rt.callsign||c):String(f.flight||c).trim())+(f&&f.t?'  '+f.t:'')+(f&&f.r?'  '+f.r:''));
+  if(rt&&rt.origin&&rt.destination)x.print(pad('route',10)+ap(rt.origin)+' to '+ap(rt.destination));
+  if(!f){x.print(pad('now',10)+(live?'not in the air':'position unknown right now'));x.mute('A flight operated by a partner airline can fly under that airline\'s code.')}
+  else{x.print(pad('now',10)+(f.alt_baro==='ground'?'on the ground':'in the air'));
+    if(f.alt_baro!=null&&f.alt_baro!=='ground')x.print(pad('altitude',10)+num(f.alt_baro)+' ft');
+    if(f.gs!=null)x.print(pad('speed',10)+Math.round(f.gs)+' kt, '+Math.round(f.gs*1.852)+' km/h');
+    if(f.track!=null)x.print(pad('heading',10)+Math.round(f.track)+' degrees');
+    if(typeof f.lat==='number'&&typeof f.lon==='number'){x.print(pad('position',10)+f.lat.toFixed(3)+', '+f.lon.toFixed(3));x.link('open on a map','https://www.openstreetmap.org/?mlat='+f.lat.toFixed(4)+'&mlon='+f.lon.toFixed(4)+'#map=7/'+f.lat.toFixed(3)+'/'+f.lon.toFixed(3))}}
+  x.src('adsbdb (routes) and adsb.lol (live positions)');return 0},{u:'flight <airline and number>   example: flight UA1'});
 C('holidays',GTR,'Public holidays in a country.',async(a,x)=>{const cc=(a[0]||'').toUpperCase();if(!/^[A-Z]{2}$/.test(cc))return usage(x);
   const given=/^\d{4}$/.test(a[1]||''),y=given?+a[1]:new Date().getFullYear(),bad=()=>x.err('holidays: no country with the code '+cc+'. Use two letters, such as US, GB or JP.');
   const one=async yr=>{try{const j=await getj('https://date.nager.at/api/v3/PublicHolidays/'+yr+'/'+cc,x);return Array.isArray(j)?j:null}catch(e){if(e instanceof Int)throw e;return null}};
@@ -1777,16 +1784,22 @@ for(const k of Object.keys(CM))if(!CM[k].hidden||/^(sudo|vim|exit|make|git)$/.te
 C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecli.ai commands','','Every command runs in the browser tab. Linux, Node and Python run in sandboxes there, in memory.',''];for(const g of GR){if(g==='hidden')continue;o.push('## '+g,'');const seen=new Set();for(const k of Object.keys(CM)){const c=CM[k];if(c.group!==g||c.hidden||seen.has(c.name))continue;seen.add(c.name);o.push('- `'+(c.u||c.name)+'` - '+c.desc)}o.push('')}
   o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## names that point to linux','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Runs in linux.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
 const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
+/* try: plain-language picks for a person who has never used a terminal. Each asks one question, then runs the command. */
+const TRY=[['weather','What is the weather in a city?','city > ','weather','london'],['flight','Where is a flight right now?','airline and number, such as UA1 > ','flight','UA1'],['medicine','What is a medicine for?','medicine name > ','drug','ibuprofen'],['stock','How is a stock doing?','company or symbol > ','stock','apple'],['qr','Make a QR code for a link','link or text > ','qr','https://thecli.ai'],['games','Play a game']];
+C('try','start','Six things to try, with no commands to learn.',async(a,x)=>{const k=(a[0]||'').toLowerCase(),t=TRY.find(t=>t[0]===k);
+  if(!t){x.head('Tap one');for(const t of TRY)x.btns([[t[1],'try '+t[0]]]);return 0}
+  if(k==='games')return x.run(['games']);
+  const v=await x.read(t[2]);if(v==null)return 130;const w=(v.trim()||t[4]).split(/\s+/);x.mute('This ran: '+t[3]+' '+w.join(' '));return x.run([t[3],...w])},{u:'try'});
 function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
-  x.btns([['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
+  x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
 size();
 const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
 /* A link runs its command on open only when every command in it shows information. A command that runs code, asks the device for
    something, saves a file or opens a machine is typed at the prompt and waits for the person. A link-started command stops after a minute. */
-const LINKOK=new Set('help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
+const LINKOK=new Set('try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
 function linkOk(line){if(/[`]|\$\(/.test(line))return false;for(const part of line.split(/\|\||&&|[|;\n]/)){const w=part.trim().split(/\s+/);if(!w[0])return false;const c=CM[w[0].toLowerCase()];if(!c)return false;
     if(c.name==='npx'){if(!(w[1]&&Object.prototype.hasOwnProperty.call(PKGS,w[1])))return false}else if(!LINKOK.has(c.name))return false}return true}
 if(Q){const q=Q.slice(0,MAXIN);
