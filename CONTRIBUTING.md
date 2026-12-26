@@ -72,3 +72,25 @@ A change is ready to merge when it follows the three sets of rules below.
 3. Run the page locally and try your command, a pipe into it, and a pipe out of it.
 4. Regenerate `site/cli.md` by running the hidden `_md` command and pasting its output, or add your line by hand.
 5. Open a pull request that says what the command does and which data source it uses.
+
+## Package tests
+
+Use Node 24. Run the following from the repository root.
+
+```sh
+cd tests
+npm ci --ignore-scripts
+npx playwright install --only-shell chromium
+npm test
+```
+
+If Chrome is already installed, you can skip the browser download and run `BROWSER_CHANNEL=chrome npm test`. Run `npm run unit` for the offline checks or `npm test -- --grep requests` for the requests regression.
+
+Playwright starts the local Worker and opens a fresh terminal for every package. Each case checks the install exit status and uses the package in the same tab. The four declaration-only npm packages have their type declarations checked. The suite also interrupts a dependency download, retries in place and makes a real HTTPS request with `requests`.
+
+The lists use the first 100 entries by downloads from [Top PyPI Packages](https://hugovk.dev/top-pypi-packages/) on December 1, 2026 and [npm-high-impact 1.14.0](https://github.com/wooorm/npm-high-impact/blob/1.14.0/lib/top-download.js). They stay fixed until reviewed. Installs use the versions a user gets from an unpinned command. The browser tests need network access and can take several minutes.
+
+All 200 cases run. Playwright counts an expected failure as a successful test outcome. Use `npm run strict` to fail on every incompatible package. The regular run allows only the known error for the specified package and step in [packages.spec.mjs](tests/packages.spec.mjs). Timeouts, network errors and new failures still fail the run.
+
+- The Python box lacks compatible wheels for `ruff`, `greenlet`, `psutil`, `watchfiles` and `grpcio`. This also affects `grpcio-status`.
+- The Node box cannot run the native commands in `@esbuild/linux-x64` and `pnpm`. The frame lacks `SharedArrayBuffer` for `webidl-conversions` and `whatwg-url`. The runtime lacks the decompression APIs used by `undici`.
