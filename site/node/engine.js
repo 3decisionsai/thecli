@@ -1,14 +1,28 @@
 /*
- * thecli.ai v2: the Node box.
+ * thecli.ai: the Node box.
  * This file runs inside a sandboxed frame with its own empty origin. It cannot read the
  * terminal page, its history or its storage. It talks to the page with text messages only.
  * The Node runtime is almostnode (MIT), bundled into ./almostnode.js.
  */
 let boot = null;
+/* A node run ends when its timers, intervals and web requests are finished. This counts the ones the current run started. */
+let epoch = 0;
+{
+  const st = setTimeout, ct = clearTimeout, si = setInterval, ci = clearInterval, ft = fetch, live = new Map();
+  let reqs = 0, reqEpoch = 0;
+  globalThis.setTimeout = (f, d, ...a) => { if (!(d >= 60)) return st(f, d, ...a); const id = st((...x) => { live.delete(id); if (typeof f === 'function') f(...x); }, d, ...a); live.set(id, epoch); return id; };
+  globalThis.clearTimeout = id => { live.delete(id); ct(id); };
+  globalThis.setInterval = (f, d, ...a) => { const id = si(f, d, ...a); live.set(id, epoch); return id; };
+  globalThis.clearInterval = id => { live.delete(id); ci(id); };
+  globalThis.fetch = (...a) => { const mine = epoch; if (reqEpoch !== mine) { reqEpoch = mine; reqs = 0; } reqs++; const p = ft(...a), done = () => { if (reqEpoch === mine) reqs--; }; p.then(done, done); return p; };
+  globalThis.__tcp = () => { let n = reqEpoch === epoch ? reqs : 0; for (const v of live.values()) if (v === epoch) n++; return n; };
+}
+/* This frame has no shared memory. Packages that only look at the type (to tell buffer kinds apart) get a stand-in. */
+if (typeof SharedArrayBuffer === 'undefined') globalThis.SharedArrayBuffer = class SharedArrayBuffer { constructor() { throw new TypeError('SharedArrayBuffer is not available here'); } get byteLength() { return 0; } get growable() { return false; } };
 const jobs = {};
 const send = m => parent.postMessage(Object.assign({ box: 1 }, m), '*');
 const q = s => /^[\w@%+=:,./-]+$/.test(s) ? s : "'" + String(s).replace(/'/g, "'\\''") + "'";
-const container = () => boot || (boot = import('./almostnode.js').then(m => m.createContainer()));
+const container = () => boot || (boot = import('./almostnode.js?v=10').then(m => m.createContainer()));
 
 async function npx(c, args, opt) {
   let i = 0;
@@ -56,6 +70,7 @@ addEventListener('message', async e => {
     return;
   }
   if (op !== 'run' && op !== 'sh') return;
+  epoch++;
   const ac = new AbortController();
   jobs[id] = ac;
   const opt = { signal: ac.signal, onStdout: d => send({ id, out: String(d) }), onStderr: d => send({ id, out: String(d) }) };

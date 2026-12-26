@@ -28,3 +28,8 @@ Packages in the bundle and their licenses:
 
 almostnode: https://github.com/macaly/almostnode (MIT License, Copyright (c) the almostnode authors).
 Each package's full license text is in its npm package.
+
+Changes made here to almostnode.js: short version ranges (^4, ~7.9) resolve; a newer version wins a dependency clash;
+the built-in modules constants, stream/promises, timers/promises, dns/promises, util/types, assert/strict, path/posix and stream/web exist;
+util.styleText, stream.getDefaultHighWaterMark and process.emitWarning exist; require('.') and names with a trailing slash resolve;
+Stream.call(this) works; a node run ends when its timers, intervals and web requests are finished.
