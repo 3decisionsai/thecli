@@ -1,16 +1,40 @@
 /* thecli.ai: the 64-bit Linux page. QEMU (compiled to WebAssembly) runs Alpine Linux for x86_64 in this tab. */
 import initEmscriptenModule from './out.js';
 
-const say = t => { document.getElementById('st').textContent = t; };
-const el = document.getElementById('t');
-const cw = 9, ch = 17;
-const xterm = new Terminal({ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 14, cursorBlink: true, convertEol: false,
-  cols: Math.max(40, Math.min(160, Math.floor((innerWidth - 24) / cw))), rows: Math.max(12, Math.floor((innerHeight - 90) / ch)),
+const st = document.getElementById('st'), el = document.getElementById('t');
+const t0 = Date.now();
+/* While the machine loads, one line says what is happening. It goes away when Linux is ready. */
+const tick = setInterval(() => {
+  let got = 0, all = 0; const d = Module.dataFileDownloads || {};
+  for (const k in d) { got += d[k].loaded || 0; all += d[k].total || 0; }
+  const mb = n => Math.round(n / 1048576);
+  st.textContent = (all && got < all ? 'Downloading ' + mb(got) + ' of ' + mb(all) + ' MB' : 'Starting Linux') + '  ' + Math.round((Date.now() - t0) / 1000) + ' s';
+}, 500);
+const say = t => { clearInterval(tick); st.textContent = t; };
+const xterm = new Terminal({ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 14, cursorBlink: true, convertEol: false, cols: 80, rows: 24,
   theme: { background: '#111111', foreground: '#e6e6e6', cursor: '#e6e6e6' } });
 xterm.open(el); window.xterm = xterm;
+if (xterm.textarea) for (const [k, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['autocomplete', 'off'], ['spellcheck', 'false']]) xterm.textarea.setAttribute(k, v);
+
+/* The terminal fills the space between the header and the keyboard, and is measured, so no line is cut off and the prompt stays in view. */
+function fit() {
+  const vv = window.visualViewport, h = vv ? vv.height : innerHeight;
+  document.body.style.height = h + 'px';
+  if (vv && (vv.offsetTop || scrollY)) scrollTo(0, 0);
+  const screen = el.querySelector('.xterm-screen'); if (!screen || !xterm.cols) return;
+  const cw = screen.clientWidth / xterm.cols, ch = screen.clientHeight / xterm.rows; if (!(cw > 0) || !(ch > 0)) return;
+  const cols = Math.max(20, Math.min(200, Math.floor((el.clientWidth - 2) / cw))), rows = Math.max(4, Math.floor(el.clientHeight / ch));
+  if (cols !== xterm.cols || rows !== xterm.rows) xterm.resize(cols, rows);
+  xterm.scrollToBottom();
+}
+let fitT = 0; const refit = () => { clearTimeout(fitT); fitT = setTimeout(fit, 60); };
+addEventListener('resize', refit); addEventListener('orientationchange', refit);
+if (window.visualViewport) { visualViewport.addEventListener('resize', refit); visualViewport.addEventListener('scroll', refit); }
+el.addEventListener('click', () => xterm.focus());
+setTimeout(fit, 0); setTimeout(fit, 400);
 
 if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
-  say('This browser cannot run the 64-bit machine. Use Chrome or Edge on a computer.');
+  say('This browser cannot run the 64-bit machine.');
 } else {
   const { master, slave } = openpty();
   xterm.loadAddon(master);
@@ -18,9 +42,8 @@ if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
   /* log in as root once, when the login prompt first appears */
   const timer = setInterval(() => {
     const b = xterm.buffer.active, l = b.getLine(b.baseY + b.cursorY), line = l ? l.translateToString(true) : '';
-    if (/login:\s*$/.test(line)) { clearInterval(timer); say('Ready. This machine is slow: it is emulated in your browser.'); xterm.paste('root\n'); xterm.focus(); }
+    if (/login:\s*$/.test(line)) { clearInterval(timer); say(''); fit(); xterm.paste('root\n'); xterm.focus(); }
   }, 500);
-  say('Loading about 120 MB, then starting Linux. This takes one to three minutes.');
   const stackAddress = 'http://localhost:9999/';
   Module.websocket = { url: stackAddress };
   Stack.Start(stackAddress, location.origin + '/vm64/stack-worker.js', location.origin + '/vm64/c2w-net-proxy.wasm.gzip', cert => {
