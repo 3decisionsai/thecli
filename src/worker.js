@@ -284,7 +284,9 @@ async function mobian(request, env, site) {
  * gives only to a page that is cross-origin isolated, so this page and its files carry their own headers.
  * Two files are larger than one static asset may be, so they are stored in parts and joined here.
  */
-const VM64_PARTS = { 'qemu-system-x86_64.wasm': [2, 'application/wasm'], 'load-rootfs.data': [5, 'application/octet-stream'] };
+/* qemu-small.wasm is the same emulator with a smaller memory reservation, for phones: only its first part differs. */
+const VM64_PARTS = { 'qemu-system-x86_64.wasm': [2, 'application/wasm'], 'load-rootfs.data': [5, 'application/octet-stream'],
+  'qemu-small.wasm': [['qemu-small.wasm.part00', 'qemu-system-x86_64.wasm.part01'], 'application/wasm'] };
 const vm64Csp = o => `default-src 'none'; script-src 'self' ${o} 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: http://localhost:9999 ws://localhost:9999; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 function vm64Headers(h, origin) {
   h.set('cross-origin-opener-policy', 'same-origin');
@@ -306,7 +308,8 @@ async function vm64(request, env, site) {
     if (r.ok) h.set('cache-control', name === null ? 'no-cache' : 'public, max-age=86400');
     return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
   }
-  const urls = Array.from({ length: big[0] }, (_, i) => new URL('/vm64/' + name + '.part' + String(i).padStart(2, '0'), site.origin));
+  const files = Array.isArray(big[0]) ? big[0] : Array.from({ length: big[0] }, (_, i) => name + '.part' + String(i).padStart(2, '0'));
+  const urls = files.map(f => new URL('/vm64/' + f, site.origin));
   const heads = await Promise.all(urls.map(u => env.ASSETS.fetch(new Request(u, { method: 'HEAD' }))));
   if (heads.some(r => !r.ok)) return reply(404, 'that file is not here.');
   const total = heads.reduce((n, r) => n + Number(r.headers.get('content-length') || 0), 0);
