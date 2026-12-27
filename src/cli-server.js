@@ -838,7 +838,9 @@ C('play',GS,'Play notes. Example: play c e g c5',async(a,x)=>{if(!a.length)retur
 
 /* ---------- live data ---------- */
 const GL='live data';
-async function geocode(q,x){const j=await getj('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name='+encodeURIComponent(q),x);const r=j.results&&j.results[0];if(!r)throw new Error('no place named "'+cut(q,40)+'" was found.');
+/* Short names people use for a place, where the place lookup would pick somewhere else. */
+const NEARBY={'cabo':'Cabo San Lucas','los cabos':'Cabo San Lucas','cabo mexico':'Cabo San Lucas','cabo mx':'Cabo San Lucas'};
+async function geocode(q,x){q=NEARBY[String(q).trim().toLowerCase().replace(/[,\s]+/g,' ')]||q;const j=await getj('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name='+encodeURIComponent(q),x);const r=j.results&&j.results[0];if(!r)throw new Error('no place named "'+cut(q,40)+'" was found.');
   return {name:[r.name,r.admin1,r.country_code].filter(Boolean).join(', '),lat:r.latitude,lon:r.longitude,tz:r.timezone||'UTC'}}
 const WX={sun:['    \\   /    ','     .-.     ','  -- (   ) --','     `-\'     ','    /   \\    '],part:['   \\  /      ',' _ /"".-.    ','   \\_(   ).  ','   /(___(__) ','             '],cloud:['             ','     .--.    ','  .-(    ).  ',' (___.__)__) ','             '],
   rain:['     .--.    ','  .-(    ).  ',' (___.__)__) ','  \' \' \' \' \'  ',' \' \' \' \' \'   '],snow:['     .--.    ','  .-(    ).  ',' (___.__)__) ','  *  *  *  * ','   *  *  *   '],storm:['     .--.    ','  .-(    ).  ',' (___.__)__) ','  \' /_ \' /_  ','   /  \'  /   '],fog:['             ',' _ - _ - _ - ','  _ - _ - _  ',' _ - _ - _ - ','             ']};
