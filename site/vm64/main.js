@@ -59,8 +59,22 @@ if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
   /* log in as root once, when the login prompt first appears */
   const timer = setInterval(() => {
     const b = xterm.buffer.active, l = b.getLine(b.baseY + b.cursorY), line = l ? l.translateToString(true) : '';
-    if (/login:\s*$/.test(line)) { clearInterval(timer); say(''); fit(); xterm.paste('root\n'); focusInput(); }
+    if (/login:\s*$/.test(line)) { clearInterval(timer); say(''); fit(); xterm.paste('root\n'); focusInput(); setup(); }
   }, 500);
+  /* Once the shell is up, give it thecli's own commands. This Linux has no Node, so "npx brandfacts nike" would not be found.
+     cli <command> runs any thecli data command through the site's run address and prints the text; brandfacts and
+     npx brandfacts go the same way. The machine is also told the
+     screen's size, and long lines are set to wrap. Then the screen is cleared, so the session starts at a clean prompt. */
+  const SETUP = () => ` stty cols ${xterm.cols} rows ${xterm.rows};`
+    + ` cli(){ u="${location.origin}/api/run?format=text&cmd=$(printf %s "$*" | od -An -v -tx1 | tr -d '\\n' | sed 's/ /%/g')"; wget -qO- "$u" 2>/dev/null || { sleep 4; wget -qO- "$u"; }; };`
+    + ` brandfacts(){ cli brandfacts "$@"; }; bfp(){ cli brandfacts "$@"; };`
+    + ` npx(){ case "$1" in brandfacts|bfp) shift; cli brandfacts "$@";; *) echo "npx: Node is not in this machine. It runs at ${location.origin}";; esac; }; clear`;
+  function setup() {
+    let n = 0; const t = setInterval(() => {
+      const b = xterm.buffer.active, l = b.getLine(b.baseY + b.cursorY), line = l ? l.translateToString(true) : '';
+      if (/[#$] $/.test(line)) { clearInterval(t); send(SETUP() + '\r'); setTimeout(() => xterm.write('\x1b[?7h'), 1500); } else if (++n > 120) clearInterval(t);
+    }, 500);
+  }
   const stackAddress = 'http://localhost:9999/';
   Module.websocket = { url: stackAddress };
   Stack.Start(stackAddress, location.origin + '/vm64/stack-worker.js', location.origin + '/vm64/c2w-net-proxy.wasm.gzip', cert => {
