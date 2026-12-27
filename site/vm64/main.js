@@ -66,7 +66,7 @@ if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
      npx brandfacts go the same way. The machine is also told the
      screen's size, and long lines are set to wrap. Then the screen is cleared, so the session starts at a clean prompt. */
   const SETUP = () => ` stty cols ${xterm.cols} rows ${xterm.rows};`
-    + ` cli(){ u="${location.origin}/api/run?format=text&cmd=$(printf %s "$*" | od -An -v -tx1 | tr -d '\\n' | sed 's/ /%/g')"; wget -qO- "$u" 2>/dev/null || { sleep 4; wget -qO- "$u"; }; };`
+    + ` cli(){ u="${location.origin}/api/run?format=text&cmd=$(printf %s "$*" | od -An -v -tx1 | tr -d '\\n' | sed 's/ /%/g')"; n=0; while [ $n -lt 20 ] && ! ip route 2>/dev/null | grep -q default; do sleep 2; n=$((n+1)); done; wget -qO- "$u" 2>/dev/null || { sleep 4; wget -qO- "$u"; }; };`
     + ` brandfacts(){ cli brandfacts "$@"; }; bfp(){ cli brandfacts "$@"; };`
     + ` npx(){ case "$1" in brandfacts|bfp) shift; cli brandfacts "$@";; *) echo "npx: Node is not in this machine. It runs at ${location.origin}";; esac; }; clear`;
   function setup() {
