@@ -39,6 +39,7 @@ function onText(s) {
   s = (carry + s).replace(/\r+\n/g, '\n');
   const m = /\r+$/.exec(s); carry = m ? m[0] : ''; if (m) s = s.slice(0, m.index);
   if (!s) return;
+  if (!c.ready) self.thecliBootTail = ((self.thecliBootTail || '') + s).slice(-400);   // the last of the start-up text, for finding a slow start
   c.buf += s;
   if (!c.ready) {
     /* Start-up: log in as root, then hand the shell its settings, then wait for the first prompt mark. */

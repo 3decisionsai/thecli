@@ -658,9 +658,10 @@ C('curl',G5,'Request an https address. Headers and API keys work.',async(a,x)=>{
   if(r.body){const b=r.body;x.print(b.length>MAXTEXT?b.slice(0,MAXTEXT):b);if(b.length>MAXTEXT)x.mute('shown: the first 60,000 characters')}
   else if(!head&&!inc&&!verb)x.mute('HTTP '+r.status+', empty body');
   x.mute(VIA[r.via]);return r.status>=400?22:0},{u:'curl [-I] [-A "user agent"] [-H "name: value"] [-d data] <https address>'});
-C('ping',G5,'Time web requests to a host.',async(a,x)=>{if((W.crossOriginIsolated===true))return x.err(x.name+': this runs on the standard page, '+SITE);const {f,r}=opts(a,'c');const d=dom(r[0])||(isIP4(r[0]||'')?r[0]:null);if(!d)return r[0]?x.err('ping: "'+cut(r[0],40)+'" is not a host name'):usage(x);
-  const n=clamp(+(f.c||4)||4,1,10),u='https://'+d+'/',ts=[];x.print('Web requests to '+u+' timed from your browser.');
-  for(let i=1;i<=n;i++){const t=performance.now();try{await get(u,x,{type:'res',mode:'no-cors',timeout:5000});const ms=performance.now()-t;ts.push(ms);x.print('reply from '+d+': seq='+i+' time='+ms.toFixed(1)+' ms')}catch(e){if(e instanceof Int)throw e;x.print('seq='+i+' no reply within 5 seconds')}
+C('ping',G5,'Time web requests to a host.',async(a,x)=>{const {f,r}=opts(a,'c');const d=dom(r[0])||(isIP4(r[0]||'')?r[0]:null);if(!d)return r[0]?x.err('ping: "'+cut(r[0],40)+'" is not a host name'):usage(x);
+  const n=clamp(+(f.c||4)||4,1,10),u='https://'+d+'/',ts=[];/* An isolated page (the 64-bit Linux) may not send the plain request used elsewhere, so there each one goes through the relay. */
+  const iso=W.crossOriginIsolated===true;x.print('Web requests to '+u+(iso?' timed through the thecli relay.':' timed from your browser.'));
+  for(let i=1;i<=n;i++){const t=performance.now();try{if(iso)await relay({url:u,method:'HEAD'},x);else await get(u,x,{type:'res',mode:'no-cors',timeout:5000});const ms=performance.now()-t;ts.push(ms);x.print('reply from '+d+': seq='+i+' time='+ms.toFixed(1)+' ms')}catch(e){if(e instanceof Int)throw e;x.print('seq='+i+' no reply within 5 seconds')}
     if(i<n)await x.sleep(700)}
   x.print('');x.print('--- '+d+' ---');x.print(n+' sent, '+ts.length+' answered, '+Math.round((n-ts.length)/n*100)+'% lost');
   if(ts.length)x.print('min/avg/max = '+Math.min(...ts).toFixed(1)+'/'+(ts.reduce((p,c)=>p+c,0)/ts.length).toFixed(1)+'/'+Math.max(...ts).toFixed(1)+' ms');
@@ -1356,7 +1357,7 @@ function idb(op,key,val){if(HOSTED)return Promise.reject(new Error('saving is of
 async function vmUp(x,kind,name){if(kind===true)kind='full';if(VM&&kind&&(VM.kind!==kind||(name&&VM.name!==name)))vmReset();if(VM&&VM.ok)return 0;kind=kind||(VM?VM.kind:'small');const full=kind!=='small';let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(kind==='64'||kind==='64s'?'loading Linux 64 (about 120 MB) ...':full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
   if(!VM){const f=el('iframe','hide'),is64=kind==='64'||kind==='64s';f.setAttribute('title','linux machine');
     /* The 64-bit machine needs shared memory, which a browser gives only to a frame of the same site on an isolated page. The others run in a sandboxed frame with an empty origin. */
-    if(is64){f.setAttribute('allow','cross-origin-isolated');f.src='/vm64/engine?v=16'+(kind==='64s'?'&small=1':'')}
+    if(is64){f.setAttribute('allow','cross-origin-isolated');f.src='/vm64/engine?v=17'+(kind==='64s'?'&small=1':'')}
     else{f.setAttribute('sandbox','allow-scripts');f.src='/vm/vm?v=12'+(full?'&full=1':'')+(kind==='big'?'&mem=512':'')+(MODE==='embed'?'&embed=1':'')+ISOQ}const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,kind,name:name||'main',last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
     v.ready=new Promise((res,rej)=>{v.res=res;v.rej=rej});v.ready.catch(()=>{});v.alive=()=>{clearTimeout(v.t);if(!v.ok)v.t=setTimeout(()=>v.rej(new Error('the Linux machine stopped loading. Check the connection and run: linux')),90000)};v.alive();VM=v;D.body.append(f)}
   const v=VM;v.note=t=>{if(st)st.textContent=t};
@@ -1406,6 +1407,8 @@ async function vmLine(t,blk,signal){const x=mkctx(true,null,blk,signal);x.name='
     x.row('linux save [name]','keep this machine in this browser');x.row('linux saves','list kept machines','linux saves');x.row('linux autosave on','save when you exit');
     x.row('tab new','another shell in a second tab','tab new');x.row('command &','run in the background; Ctrl+Z pauses, fg resumes');x.row('upload','put a file from this device into Linux','upload');x.row('download <file>','save a file from Linux to this device');x.row('curl <address>','web requests, through the rate-limited relay');if(VM&&VM.full)x.row('git clone <address>','works after apk add git');x.row('copyto python <file>','hand a file to the Python box');x.row('colour on','show program colours','colour on');x.row('exit','back to thecli','exit');x.row('linux off','turn the machine off','linux off');S.status=0;return x.buf.join('\n')}
   if(SCRRE.test(t)){S.status=await vmScreen(x,t);return ''}
+  /* The 64-bit machine's network carries web requests only: it has no name lookups or pings of its own. thecli's commands answer in their place. */
+  if(VM&&VM.ok&&(VM.kind==='64'||VM.kind==='64s')){const nm=/^\s*(ping|dig|host|nslookup|whois|traceroute)(\s|$)/.exec(t);if(nm&&CM[nm[1]])return await runLine(t,blk,signal,true)}
   /* python, pip, npm, npx and node are thecli commands. If the machine has no program of that name, thecli runs the line. */
   const hm=/^\s*(python3?|py|pip3?|npm|npx|node|brandfacts|bfp)(\s|$)/.exec(t);
   if(hm&&VM&&VM.ok){const q=mkctx(false,null,blk,signal);q.name='vm';await vmRun(q,'command -v '+hm[1]+' >/dev/null 2>&1; echo $?');
