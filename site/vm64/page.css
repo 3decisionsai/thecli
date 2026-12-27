@@ -1,7 +1,13 @@
 html,body{margin:0;height:100%;background:#111;color:#e6e6e6;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overscroll-behavior:none}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;box-sizing:border-box;padding:6px 8px 0}
 header{flex:none;font-weight:700;display:flex;gap:8px;align-items:baseline}
-a{color:#e6e6e6}.m{color:#8a8a8a;font-weight:400}.r{margin-left:auto;font-size:12px}.s{font-size:12px}
-#pb{flex:none;margin:4px 0;padding:8px;font:16px ui-monospace,Menlo,Consolas,monospace;background:#1c1c1c;color:#e6e6e6;border:1px solid #555;border-radius:4px}#pb[hidden]{display:none}
+a{color:#e6e6e6}.m{color:#8a8a8a;font-weight:400}.r{margin-left:auto;font-size:12px}
+/* On a touch screen the terminal's own text field covers the terminal, unseen. A phone offers Paste only in a real text field,
+   so this is what makes a long press paste, as it does in any terminal. A mouse keeps the usual text selection. */
+@media (pointer:coarse){
+#t .xterm{position:relative}
+#t .xterm .xterm-helpers{position:absolute!important;left:0!important;top:0!important;width:100%!important;height:100%!important;z-index:10!important}
+#t .xterm .xterm-helper-textarea{position:absolute!important;left:0!important;top:0!important;width:100%!important;height:100%!important;opacity:0!important;z-index:10!important;font-size:16px!important;line-height:1.2!important;color:transparent;caret-color:transparent;background:transparent;border:0;outline:0;resize:none;padding:0;margin:0;overflow:hidden;-webkit-user-select:text;user-select:text;-webkit-tap-highlight-color:transparent}
+}
 #st{flex:none;margin:2px 0}#st:empty{display:none}
 #t{flex:1;min-height:0;overflow:hidden}

@@ -7,7 +7,7 @@
   /* A phone, a tablet or a device with little memory gets the small machine: the full one is more than its browser allows. */
   window.THECLI_SMALL = handheld || small || new URLSearchParams(location.search).get('small') === '1';
   const classic = ['xterm.js', 'xterm-pty.js', 'module.js', 'load-rootfs.js', 'load-kernel.js', 'load-initramfs.js', 'load-rom.js', 'net.js', 'stack.js'];
-  const add = (src, module) => new Promise((ok, bad) => { const s = document.createElement('script'); if (module) s.type = 'module'; s.src = '/vm64/' + src + (src === 'module.js' || src === 'main.js' ? '?v=6' : ''); s.onload = ok; s.onerror = () => bad(new Error(src)); document.body.append(s); });
+  const add = (src, module) => new Promise((ok, bad) => { const s = document.createElement('script'); if (module) s.type = 'module'; s.src = '/vm64/' + src + (src === 'module.js' || src === 'main.js' ? '?v=7' : ''); s.onload = ok; s.onerror = () => bad(new Error(src)); document.body.append(s); });
   (async () => { for (const f of classic) await add(f, false); await add('main.js', true); })()
     .catch(e => { st.textContent = 'The machine could not load (' + e.message + '). Reload to try again.'; });
 })();
