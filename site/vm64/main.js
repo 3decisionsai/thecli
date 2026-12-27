@@ -14,6 +14,10 @@ const say = t => { clearInterval(tick); st.textContent = t; };
 const xterm = new Terminal({ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 14, cursorBlink: true, convertEol: false, cols: 80, rows: 24,
   theme: { background: '#111111', foreground: '#e6e6e6', cursor: '#e6e6e6' } });
 xterm.open(el); window.xterm = xterm;
+/* The terminal stays out of sight until the shell is ready, so the start shows one steady line and not text that flashes past. */
+el.style.visibility = 'hidden';
+const reveal = () => { if (el.style.visibility) { el.style.visibility = ''; say(''); fit(); focusInput(); } };
+setTimeout(() => reveal(), 240000);   // whatever happens, the terminal is shown after four minutes
 if (xterm.textarea) for (const [k, v] of [['autocapitalize', 'off'], ['autocorrect', 'off'], ['autocomplete', 'off'], ['spellcheck', 'false']]) xterm.textarea.setAttribute(k, v);
 
 /* The terminal fills the space between the header and the keyboard, and is measured, so no line is cut off and the prompt stays in view. */
@@ -59,7 +63,7 @@ if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
   /* log in as root once, when the login prompt first appears */
   const timer = setInterval(() => {
     const b = xterm.buffer.active, l = b.getLine(b.baseY + b.cursorY), line = l ? l.translateToString(true) : '';
-    if (/login:\s*$/.test(line)) { clearInterval(timer); say(''); fit(); xterm.paste('root\n'); focusInput(); setup(); }
+    if (/login:\s*$/.test(line)) { clearInterval(timer); xterm.paste('root\n'); setup(); }
   }, 500);
   /* Once the shell is up, give it thecli's own commands. This Linux has no Node, so "npx brandfacts nike" would not be found.
      cli <command> runs any thecli data command through the site's run address and prints the text; brandfacts and
@@ -69,10 +73,17 @@ if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
     + ` cli(){ u="${location.origin}/api/run?format=text&cmd=$(printf %s "$*" | od -An -v -tx1 | tr -d '\\n' | sed 's/ /%/g')"; n=0; while [ $n -lt 20 ] && ! ip route 2>/dev/null | grep -q default; do sleep 2; n=$((n+1)); done; wget -qO- "$u" 2>/dev/null || { sleep 4; wget -qO- "$u"; }; };`
     + ` brandfacts(){ cli brandfacts "$@"; }; bfp(){ cli brandfacts "$@"; };`
     + ` npx(){ case "$1" in brandfacts|bfp) shift; cli brandfacts "$@";; *) echo "npx: Node is not in this machine. It runs at ${location.origin}";; esac; }; clear`;
+  /* Shown once the setup line has run and cleared the screen: the prompt is then alone on the first line. */
+  function shown() {
+    let n = 0; const t = setInterval(() => {
+      const b = xterm.buffer.active, l = b.getLine(b.baseY + b.cursorY), line = l ? l.translateToString(true) : '';
+      if ((b.cursorY === 0 && /[#$] $/.test(line)) || ++n > 40) { clearInterval(t); xterm.write('\x1b[?7h'); reveal(); }
+    }, 250);
+  }
   function setup() {
     let n = 0; const t = setInterval(() => {
       const b = xterm.buffer.active, l = b.getLine(b.baseY + b.cursorY), line = l ? l.translateToString(true) : '';
-      if (/[#$] $/.test(line)) { clearInterval(t); send(SETUP() + '\r'); setTimeout(() => xterm.write('\x1b[?7h'), 1500); } else if (++n > 120) clearInterval(t);
+      if (/[#$] $/.test(line)) { clearInterval(t); send(SETUP() + '\r'); shown(); } else if (++n > 120) { clearInterval(t); reveal(); }
     }, 500);
   }
   const stackAddress = 'http://localhost:9999/';
