@@ -107,7 +107,7 @@ C('curl',G5,'Request an https address. Headers and API keys work.',async(a,x)=>{
 C('ping',G5,'Time web requests to a host.',async(a,x)=>{const {f,r}=opts(a,'c');const d=dom(r[0])||(isIP4(r[0]||'')?r[0]:null);if(!d)return r[0]?x.err('ping: "'+cut(r[0],40)+'" is not a host name'):usage(x);
   const n=clamp(+(f.c||4)||4,1,10),u='https://'+d+'/',ts=[];/* An isolated page (the 64-bit Linux) may not send the plain request used elsewhere, so there each one goes through the relay. */
   const iso=W.crossOriginIsolated===true;x.print('Web requests to '+u+(iso?' timed through the thecli relay.':' timed from your browser.'));
-  for(let i=1;i<=n;i++){const t=performance.now();try{if(iso)await relay({url:u,method:'HEAD'},x);else await get(u,x,{type:'res',mode:'no-cors',timeout:5000});const ms=performance.now()-t;ts.push(ms);x.print('reply from '+d+': seq='+i+' time='+ms.toFixed(1)+' ms')}catch(e){if(e instanceof Int)throw e;x.print('seq='+i+' no reply within 5 seconds')}
+  for(let i=1;i<=n;i++){const t=performance.now();try{if(iso)await relay({url:u,method:'HEAD'},x);else await get(u,x,{type:'res',mode:'no-cors',timeout:5000});const ms=performance.now()-t;ts.push(ms);x.print('reply from '+d+': seq='+i+' time='+ms.toFixed(1)+' ms')}catch(e){if(e instanceof Int)throw e;x.print('seq='+i+(iso&&e&&e.message?' '+e.message:' no reply within 5 seconds'))}
     if(i<n)await x.sleep(700)}
   x.print('');x.print('--- '+d+' ---');x.print(n+' sent, '+ts.length+' answered, '+Math.round((n-ts.length)/n*100)+'% lost');
   if(ts.length)x.print('min/avg/max = '+Math.min(...ts).toFixed(1)+'/'+(ts.reduce((p,c)=>p+c,0)/ts.length).toFixed(1)+'/'+Math.max(...ts).toFixed(1)+' ms');
