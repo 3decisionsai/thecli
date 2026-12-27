@@ -15,7 +15,7 @@
     return;
   }
   const classic = ['xterm.js', 'xterm-pty.js', 'module.js', 'load-rootfs.js', 'load-kernel.js', 'load-initramfs.js', 'load-rom.js', 'net.js', 'stack.js'];
-  const add = (src, module) => new Promise((ok, bad) => { const s = document.createElement('script'); if (module) s.type = 'module'; s.src = '/vm64/' + src; s.onload = ok; s.onerror = () => bad(new Error(src)); document.body.append(s); });
+  const add = (src, module) => new Promise((ok, bad) => { const s = document.createElement('script'); if (module) s.type = 'module'; s.src = '/vm64/' + src + (src === 'module.js' ? '?v=3' : ''); s.onload = ok; s.onerror = () => bad(new Error(src)); document.body.append(s); });
   (async () => { for (const f of classic) await add(f, false); await add('main.js', true); })()
     .catch(e => { st.textContent = 'The machine could not load (' + e.message + '). Reload to try again.'; });
 })();
