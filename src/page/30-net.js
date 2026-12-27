@@ -104,7 +104,7 @@ C('curl',G5,'Request an https address. Headers and API keys work.',async(a,x)=>{
   if(r.body){const b=r.body;x.print(b.length>MAXTEXT?b.slice(0,MAXTEXT):b);if(b.length>MAXTEXT)x.mute('shown: the first 60,000 characters')}
   else if(!head&&!inc&&!verb)x.mute('HTTP '+r.status+', empty body');
   x.mute(VIA[r.via]);return r.status>=400?22:0},{u:'curl [-I] [-A "user agent"] [-H "name: value"] [-d data] <https address>'});
-C('ping',G5,'Time web requests to a host.',async(a,x)=>{const {f,r}=opts(a,'c');const d=dom(r[0])||(isIP4(r[0]||'')?r[0]:null);if(!d)return r[0]?x.err('ping: "'+cut(r[0],40)+'" is not a host name'):usage(x);
+C('ping',G5,'Time web requests to a host.',async(a,x)=>{if((W.crossOriginIsolated===true))return x.err(x.name+': this runs on the standard page, '+SITE);const {f,r}=opts(a,'c');const d=dom(r[0])||(isIP4(r[0]||'')?r[0]:null);if(!d)return r[0]?x.err('ping: "'+cut(r[0],40)+'" is not a host name'):usage(x);
   const n=clamp(+(f.c||4)||4,1,10),u='https://'+d+'/',ts=[];x.print('Web requests to '+u+' timed from your browser.');
   for(let i=1;i<=n;i++){const t=performance.now();try{await get(u,x,{type:'res',mode:'no-cors',timeout:5000});const ms=performance.now()-t;ts.push(ms);x.print('reply from '+d+': seq='+i+' time='+ms.toFixed(1)+' ms')}catch(e){if(e instanceof Int)throw e;x.print('seq='+i+' no reply within 5 seconds')}
     if(i<n)await x.sleep(700)}
@@ -115,7 +115,7 @@ C('traceroute tracert',G5,'What traceroute does.',(a,x)=>x.print('In a real term
 C('ssh',G5,'What ssh does.',(a,x)=>x.print('In a real terminal, ssh opens an encrypted shell on a remote computer.'));
 C('telnet nc netcat scp sftp ftp',G5,'What this tool does.',(a,x)=>x.print('In a real terminal, '+x.name+' opens a raw network connection to another computer.'),{hidden:true});
 const tbar=(v,max,w)=>{const n=clamp(Math.round(v/max*w),v>0?1:0,w);return '█'.repeat(n)+'░'.repeat(w-n)};
-C('http','your connection','Timing breakdown for one request.',async(a,x)=>{let t=a[0];if(!t)return usage(x);if(!/^[a-z]+:\/\//i.test(t))t='https://'+t;let u;try{u=new URL(t)}catch(e){return x.err('http: "'+cut(t,60)+'" is not an address')}
+C('http','your connection','Timing breakdown for one request.',async(a,x)=>{if((W.crossOriginIsolated===true))return x.err(x.name+': this runs on the standard page, '+SITE);let t=a[0];if(!t)return usage(x);if(!/^[a-z]+:\/\//i.test(t))t='https://'+t;let u;try{u=new URL(t)}catch(e){return x.err('http: "'+cut(t,60)+'" is not an address')}
   if(u.protocol!=='https:')return x.err('http: this command times https addresses.');
   x.req('GET '+mask(u.href));try{performance.clearResourceTimings()}catch(e){}
   const t0=performance.now();let status='';await get(u.href,x,{type:'res',mode:'no-cors',timeout:15000});

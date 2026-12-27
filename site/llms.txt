@@ -43,6 +43,10 @@
 - All readers, people and programs, are welcome to read, link to and use this site.
 - Terms of use: https://thecli.ai/terms
 
+## 64-bit Linux
+
+`linux 64` turns on a 64-bit Alpine Linux as a machine in the terminal. It runs on https://thecli.ai/linux64, the same terminal on an isolated page, and `linux 64` typed elsewhere goes there. A phone gets a small machine. `exit` returns to thecli.
+
 ## For agents and other sites
 
 Agent mode: open https://thecli.ai/agent in a browser you control. It is the same terminal, built to be driven by a program.

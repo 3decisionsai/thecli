@@ -264,6 +264,10 @@ These print "These sample files stay fixed. Type linux for a real shell where th
 
 `rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
 
+## 64-bit Linux
+
+`linux 64` turns on a 64-bit Alpine Linux as a machine in the terminal. It runs on https://thecli.ai/linux64, the same terminal on an isolated page, and `linux 64` typed elsewhere goes there. A phone gets a small machine. `exit` returns to thecli.
+
 ## For agents and other sites
 
 Agent mode: open https://thecli.ai/agent in a browser you control. It is the same terminal, built to be driven by a program.

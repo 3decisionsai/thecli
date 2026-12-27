@@ -658,7 +658,7 @@ C('curl',G5,'Request an https address. Headers and API keys work.',async(a,x)=>{
   if(r.body){const b=r.body;x.print(b.length>MAXTEXT?b.slice(0,MAXTEXT):b);if(b.length>MAXTEXT)x.mute('shown: the first 60,000 characters')}
   else if(!head&&!inc&&!verb)x.mute('HTTP '+r.status+', empty body');
   x.mute(VIA[r.via]);return r.status>=400?22:0},{u:'curl [-I] [-A "user agent"] [-H "name: value"] [-d data] <https address>'});
-C('ping',G5,'Time web requests to a host.',async(a,x)=>{const {f,r}=opts(a,'c');const d=dom(r[0])||(isIP4(r[0]||'')?r[0]:null);if(!d)return r[0]?x.err('ping: "'+cut(r[0],40)+'" is not a host name'):usage(x);
+C('ping',G5,'Time web requests to a host.',async(a,x)=>{if((W.crossOriginIsolated===true))return x.err(x.name+': this runs on the standard page, '+SITE);const {f,r}=opts(a,'c');const d=dom(r[0])||(isIP4(r[0]||'')?r[0]:null);if(!d)return r[0]?x.err('ping: "'+cut(r[0],40)+'" is not a host name'):usage(x);
   const n=clamp(+(f.c||4)||4,1,10),u='https://'+d+'/',ts=[];x.print('Web requests to '+u+' timed from your browser.');
   for(let i=1;i<=n;i++){const t=performance.now();try{await get(u,x,{type:'res',mode:'no-cors',timeout:5000});const ms=performance.now()-t;ts.push(ms);x.print('reply from '+d+': seq='+i+' time='+ms.toFixed(1)+' ms')}catch(e){if(e instanceof Int)throw e;x.print('seq='+i+' no reply within 5 seconds')}
     if(i<n)await x.sleep(700)}
@@ -669,7 +669,7 @@ C('traceroute tracert',G5,'What traceroute does.',(a,x)=>x.print('In a real term
 C('ssh',G5,'What ssh does.',(a,x)=>x.print('In a real terminal, ssh opens an encrypted shell on a remote computer.'));
 C('telnet nc netcat scp sftp ftp',G5,'What this tool does.',(a,x)=>x.print('In a real terminal, '+x.name+' opens a raw network connection to another computer.'),{hidden:true});
 const tbar=(v,max,w)=>{const n=clamp(Math.round(v/max*w),v>0?1:0,w);return '█'.repeat(n)+'░'.repeat(w-n)};
-C('http','your connection','Timing breakdown for one request.',async(a,x)=>{let t=a[0];if(!t)return usage(x);if(!/^[a-z]+:\/\//i.test(t))t='https://'+t;let u;try{u=new URL(t)}catch(e){return x.err('http: "'+cut(t,60)+'" is not an address')}
+C('http','your connection','Timing breakdown for one request.',async(a,x)=>{if((W.crossOriginIsolated===true))return x.err(x.name+': this runs on the standard page, '+SITE);let t=a[0];if(!t)return usage(x);if(!/^[a-z]+:\/\//i.test(t))t='https://'+t;let u;try{u=new URL(t)}catch(e){return x.err('http: "'+cut(t,60)+'" is not an address')}
   if(u.protocol!=='https:')return x.err('http: this command times https addresses.');
   x.req('GET '+mask(u.href));try{performance.clearResourceTimings()}catch(e){}
   const t0=performance.now();let status='';await get(u.href,x,{type:'res',mode:'no-cors',timeout:15000});
@@ -1267,7 +1267,7 @@ C('x tweet',GX,'Read a post or a profile on X.',async(a,x)=>{const s=(a[0]||'').
 const PATHN=location.pathname.replace(/\/+$/,''),GB='node box';
 let BOX=null;
 function boxReset(){const b=BOX;if(!b)return;BOX=null;clearTimeout(b.t);for(const k of Object.keys(b.jobs))b.jobs[k].done({code:130});b.f.remove()}
-function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=12'+(MODE==='embed'?'&embed=1':'');
+function boxStart(){if(BOX)return BOX.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','node box');f.src='/node/box?v=12'+(MODE==='embed'?'&embed=1':'')+((W.crossOriginIsolated===true)?'&iso=1':'');
   const b={f,n:0,jobs:{}};b.ready=new Promise((res,rej)=>{b.res=res;b.t=setTimeout(()=>{rej(new Error('the Node box did not start.'));if(BOX===b)boxReset()},40000)});b.ready.catch(()=>{});BOX=b;D.body.append(f);return b.ready}
 W.addEventListener('message',e=>{const b=BOX;if(!b||e.source!==b.f.contentWindow||!e.data||e.data.box!==1)return;const d=e.data;if(d.ready){clearTimeout(b.t);b.res();return}const j=b.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete b.jobs[d.id];j.done(d)}});
 const ansi=s=>String(s).replace(/\x1b\[[0-9;?]*[A-Za-z]/g,'').replace(/\r(?!\n)/g,'\n');
@@ -1321,12 +1321,14 @@ C('machine machines','system views','Switch the terminal between machine profile
    and prints what comes back as text. Programs that redraw the whole screen need a full terminal. */
 MACH.vm={label:'Linux VM',desc:'a real Linux running in your tab (BusyBox, about 13 MB to load)',uname:'Linux',os:'real Linux in a sandboxed emulator',alias:{}};
 let VM=null;
+/* On the isolated page, each box frame is asked for with iso=1, so it comes with the header that lets it load there. */
+const ISOQ=(W.crossOriginIsolated===true)?'&iso=1':'';
 const VMPASS=/^\s*(machine|machines|vm|linux|tab|tabs|upload|download|colour|color|xcp|copyto|copyfrom|clear|cls|theme|share|shot|save)\b/;
 function vmReset(){const v=VM;if(!v)return;if(typeof tabsReset==='function')tabsReset();VM=null;clearTimeout(v.t);for(const k of Object.keys(v.jobs))v.jobs[k].done({code:130});v.f.remove()}
 W.addEventListener('message',e=>{const v=VM;if(!v||e.source!==v.f.contentWindow||!e.data||e.data.vm!==1)return;const d=e.data,post=m=>v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*');
-  if(d.loaded){if(v.name!==null)idb('get',vkey(v.kind,v.name||'main')).then(b=>b instanceof ArrayBuffer?b:b&&b.arrayBuffer?b.arrayBuffer():null).catch(()=>null).then(st=>{v.restored=!!st;try{v.f.contentWindow.postMessage({vm:1,op:'boot',state:st},'*',st?[st]:[])}catch(e){}});else post({op:'boot'});return}
-  if(typeof d.progress==='number'){v.alive();const mb=n=>(Math.max(0,+n||0)/1048576).toFixed(1);v.say(+d.total>2e6?'loading Linux: '+mb(d.got)+' of '+mb(d.total)+' MB ('+clamp(d.progress,0,100)+'%)':'loading the Linux machine: starting ...');return}
-  if(d.stage){v.alive();v.say('booting Linux ...');return}
+  if(d.loaded){if(v.kind==='64'||v.kind==='64s')post({op:'boot'});else if(v.name!==null)idb('get',vkey(v.kind,v.name||'main')).then(b=>b instanceof ArrayBuffer?b:b&&b.arrayBuffer?b.arrayBuffer():null).catch(()=>null).then(st=>{v.restored=!!st;try{v.f.contentWindow.postMessage({vm:1,op:'boot',state:st},'*',st?[st]:[])}catch(e){}});else post({op:'boot'});return}
+  if(typeof d.progress==='number'){v.alive();const mb=n=>(Math.max(0,+n||0)/1048576).toFixed(1);if(!v.t0)v.t0=Date.now();v.say(+d.total>2e6?'loading Linux: '+mb(d.got)+' of '+mb(d.total)+' MB ('+clamp(d.progress,0,100)+'%)':'loading the Linux machine: starting ...');return}
+  if(d.stage){v.alive();if(!v.t0)v.t0=Date.now();v.say(v.kind==='64'||v.kind==='64s'?'starting Linux 64 ... '+Math.round((Date.now()-v.t0)/1000)+' s':'booting Linux ...');return}
   if(d.net){vmNet(v,d);return}
   if(d.fail){v.rej(new Error('the Linux machine could not start: '+cut(String(d.fail),120)));return}
   if(d.ready){v.ok=true;clearTimeout(v.t);v.res();return}
@@ -1351,8 +1353,11 @@ const vkey=(kind,name)=>'vm3:'+kind+':'+name,VMETA='vm3:list',VAUTO='vm3:autosav
 function idb(op,key,val){if(HOSTED)return Promise.reject(new Error('saving is off in '+MODE+' mode'));return new Promise((res,rej)=>{let r;try{r=indexedDB.open('thecli',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
   r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
     tx.oncomplete=()=>{db.close();res(q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}})}
-async function vmUp(x,kind,name){if(kind===true)kind='full';if(VM&&kind&&(VM.kind!==kind||(name&&VM.name!==name)))vmReset();if(VM&&VM.ok)return 0;kind=kind||(VM?VM.kind:'small');const full=kind!=='small';let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
-  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=12'+(full?'&full=1':'')+(kind==='big'?'&mem=512':'')+(MODE==='embed'?'&embed=1':'');const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,kind,name:name||'main',last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
+async function vmUp(x,kind,name){if(kind===true)kind='full';if(VM&&kind&&(VM.kind!==kind||(name&&VM.name!==name)))vmReset();if(VM&&VM.ok)return 0;kind=kind||(VM?VM.kind:'small');const full=kind!=='small';let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(kind==='64'||kind==='64s'?'loading Linux 64 (about 120 MB) ...':full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
+  if(!VM){const f=el('iframe','hide'),is64=kind==='64'||kind==='64s';f.setAttribute('title','linux machine');
+    /* The 64-bit machine needs shared memory, which a browser gives only to a frame of the same site on an isolated page. The others run in a sandboxed frame with an empty origin. */
+    if(is64){f.setAttribute('allow','cross-origin-isolated');f.src='/vm64/engine?v=16'+(kind==='64s'?'&small=1':'')}
+    else{f.setAttribute('sandbox','allow-scripts');f.src='/vm/vm?v=12'+(full?'&full=1':'')+(kind==='big'?'&mem=512':'')+(MODE==='embed'?'&embed=1':'')+ISOQ}const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,kind,name:name||'main',last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
     v.ready=new Promise((res,rej)=>{v.res=res;v.rej=rej});v.ready.catch(()=>{});v.alive=()=>{clearTimeout(v.t);if(!v.ok)v.t=setTimeout(()=>v.rej(new Error('the Linux machine stopped loading. Check the connection and run: linux')),90000)};v.alive();VM=v;D.body.append(f)}
   const v=VM;v.note=t=>{if(st)st.textContent=t};
   try{await Promise.race([v.ready,new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}
@@ -1408,16 +1413,19 @@ async function vmLine(t,blk,signal){const x=mkctx(true,null,blk,signal);x.name='
       /* python <file>: the file is in Linux, so it is copied into the Python box first. */
       const pf=/^\s*(python3?|py)\s+([^-\s][^\s]*)/.exec(t);if(pf){const c2=mkctx(false,null,blk,signal);c2.name='python';const b=await vmGet(c2,pf[2]).catch(()=>null);if(b){const c3=mkctx(false,null,blk,signal);await pyRun(c3,{op:'fsput',path:pf[2].split('/').pop(),buf:b.slice().buffer});t=t.replace(pf[2],pf[2].split('/').pop())}}return await runLine(t,blk,signal,true)}}
   S.status=await vmRun(x,t);return x.buf.join('\n')}
-const KINDS={small:'Linux',full:'Full Linux',big:'Big Linux'};
+const KINDS={small:'Linux',full:'Full Linux',big:'Big Linux','64':'Linux 64','64s':'Linux 64'};
 async function vmMeta(){try{return (await idb('get',VMETA))||{}}catch(e){return {}}}
 async function vmOn(x,kind,name){const st=await vmUp(x,kind,name);if(st)return st;setMachine('vm');const k=VM.kind;
-  x.print(VM.restored?KINDS[k]+' is on, as you saved it'+(VM.name!=='main'?' ('+VM.name+')':'')+'.':k==='small'?'Linux is on. exit turns it off. linux full is a bigger one with a package manager.':KINDS[k]+' is on. apk add <name> installs tools. linux save keeps it.');return 0}
+  x.print(VM.restored?KINDS[k]+' is on, as you saved it'+(VM.name!=='main'?' ('+VM.name+')':'')+'.':k==='small'?'Linux is on. exit turns it off. linux full is a bigger one with a package manager.':k==='64'||k==='64s'?'Linux 64 is on. exit turns it off.':KINDS[k]+' is on. apk add <name> installs tools. linux save keeps it.');return 0}
 C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',async(a,x)=>{const k=(a[0]||'').toLowerCase(),n=(a[1]||'').toLowerCase();
-  if(k==='64'){x.print('The 64-bit Linux runs on its own page, in Chrome or Edge on a computer. It loads about 120 MB and starts in one to three minutes.');x.link('open the 64-bit Linux',SITE+'/linux64');return 0}
+  /* linux 64: a 64-bit Linux. It needs an isolated page, which is what /linux64 is: the same terminal with stricter headers. A phone gets the small machine. */
+  if(k==='64'&&a.length<=2&&(!n||n==='small'||n==='full')){if(W.crossOriginIsolated!==true){if(MODE==='embed')return x.err('linux: the 64-bit Linux runs on '+SITE+'/linux64');x.print('Opening the 64-bit Linux ...');W.location.href='/linux64';return 0}
+    const hand=/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)||(typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<4);
+    return vmOn(x,n==='small'||(hand&&n!=='full')?'64s':'64')}
   if(k==='full'&&a.length===1)return vmOn(x,'full');
   if(k==='big'&&a.length===1)return vmOn(x,'big');
   if(k==='small'&&a.length===1)return vmOn(x,'small');
-  if(k==='save'&&a.length<=2){if(!VM||!VM.ok)return x.err('linux: turn Linux on first.');if(n&&!SNAME.test(n))return x.err('linux: a save name is letters, digits, - and _, up to 24.');return vmSave(x,n||VM.name||'main')}
+  if(k==='save'&&a.length<=2){if(!VM||!VM.ok)return x.err('linux: turn Linux on first.');if(VM.kind==='64'||VM.kind==='64s')return x.err('linux: Linux 64 is not kept between visits.');if(n&&!SNAME.test(n))return x.err('linux: a save name is letters, digits, - and _, up to 24.');return vmSave(x,n||VM.name||'main')}
   if(k==='saves'&&a.length===1){const m=await vmMeta(),ks=Object.keys(m).sort();if(!ks.length)return x.print('No saved machines. linux save keeps the one that is on.');x.head('saved machines');
     for(const q of ks){const [,kind,name]=q.split(':');x.row('linux load '+name,KINDS[kind]+', '+(m[q].bytes/1048576).toFixed(0)+' MB, '+rel(m[q].at),'linux load '+name)}return 0}
   if(k==='load'&&a.length===2){const m=await vmMeta(),q=Object.keys(m).filter(t=>t.split(':')[2]===n).sort((p,r)=>m[r].at-m[p].at)[0];if(!q)return x.err('linux: there is no saved machine named '+cut(n,24)+'. linux saves lists them.');vmReset();return vmOn(x,q.split(':')[1],n)}
@@ -1449,7 +1457,7 @@ W.addEventListener('message',e=>{const p=PY;if(!p||e.source!==p.f.contentWindow|
   if(d.loaded){clearTimeout(p.t);p.res();return}if(d.stage){p.note(cut(String(d.stage),60));return}
   if(d.fail){for(const k of Object.keys(p.jobs)){const j=p.jobs[k];delete p.jobs[k];j.out('Python could not start in this browser.\n');j.done({code:1})}return}
   const j=p.jobs[d.id];if(!j)return;if(typeof d.out==='string')j.out(d.out);if(d.done){delete p.jobs[d.id];j.done(d)}});
-function pyUp(){if(PY)return PY.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','python box');f.src='/py/py?v=5'+(MODE==='embed'?'&embed=1':'');
+function pyUp(){if(PY)return PY.ready;const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','python box');f.src='/py/py?v=5'+(MODE==='embed'?'&embed=1':'')+((W.crossOriginIsolated===true)?'&iso=1':'');
   const p={f,n:0,jobs:{},note(){}};p.ready=new Promise((res,rej)=>{p.res=res;p.t=setTimeout(()=>{rej(new Error('the Python box did not start.'));if(PY===p)pyReset()},40000)});p.ready.catch(()=>{});PY=p;D.body.append(f);return p.ready}
 async function pyRun(x,msg,ms){let st=null;if(x.tty){st=el('div','o m','');x.blk.append(st);follow(x.blk)}
   try{await Promise.race([pyUp(),new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}catch(e){if(st)st.remove();if(e instanceof Int)throw e;x.err(x.name+': '+e.message);return 1}
@@ -1741,6 +1749,7 @@ C('try','start','Six things to try, with no commands to learn.',async(a,x)=>{con
   let w=a.slice(1);if(!w.length){const v=await x.read(t[2]);if(v==null)return 130;w=(v.trim()||t[4]).split(/\s+/)}x.mute('This ran: '+t[3]+' '+w.join(' '));return x.run([t[3],...w])},{u:'try [weather|flight|medicine|stock|qr|games] [words]'});
 function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);if(HOSTED)return hostScreen(x);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
+  if(PATHN==='/linux64'){x.print('thecli.ai Linux 64');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
   x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
 size();
@@ -1799,6 +1808,7 @@ else if(Q){const q=Q.slice(0,MAXIN);
     setTimeout(()=>{if(S.linkRun&&(S.busy||S.live)){interrupt();const blk=el('div','blk');out.append(blk);mkctx(true,null,blk,new AbortController().signal).mute('Stopped after one minute. Run it again to continue.')}S.linkRun=false},60000)}
   else{const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);x.mute('This link carries a command. It runs when you press Enter or tap run.');x.btns([['run',q]]);setVal(q)}}
 else if(PATHN==='/linux'){D.title='thecli.ai Linux - a real Linux in your browser';submit('linux',{addr:false})}
+else if(PATHN==='/linux64'){D.title='thecli.ai Linux 64 - a 64-bit Linux in your browser';submit('linux 64',{addr:false})}
 redraw();stick();
 if(W.matchMedia('(pointer:fine)').matches)try{inp.focus({preventScroll:true})}catch(e){}
 W.addEventListener('load',()=>{size();park()});if(D.readyState==='complete')park();

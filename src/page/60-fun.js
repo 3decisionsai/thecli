@@ -129,6 +129,7 @@ C('try','start','Six things to try, with no commands to learn.',async(a,x)=>{con
   let w=a.slice(1);if(!w.length){const v=await x.read(t[2]);if(v==null)return 130;w=(v.trim()||t[4]).split(/\s+/)}x.mute('This ran: '+t[3]+' '+w.join(' '));return x.run([t[3],...w])},{u:'try [weather|flight|medicine|stock|qr|games] [words]'});
 function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);if(HOSTED)return hostScreen(x);const lg=el('div','o lv h',LOGO);lg.style.lineHeight='1.2';lg.setAttribute('role','img');lg.setAttribute('aria-label','thecli');x.node(lg);x.print('');
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
+  if(PATHN==='/linux64'){x.print('thecli.ai Linux 64');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
   x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
 size();
@@ -187,6 +188,7 @@ else if(Q){const q=Q.slice(0,MAXIN);
     setTimeout(()=>{if(S.linkRun&&(S.busy||S.live)){interrupt();const blk=el('div','blk');out.append(blk);mkctx(true,null,blk,new AbortController().signal).mute('Stopped after one minute. Run it again to continue.')}S.linkRun=false},60000)}
   else{const blk=el('div','blk');out.append(blk);const x=mkctx(true,null,blk,new AbortController().signal);x.mute('This link carries a command. It runs when you press Enter or tap run.');x.btns([['run',q]]);setVal(q)}}
 else if(PATHN==='/linux'){D.title='thecli.ai Linux - a real Linux in your browser';submit('linux',{addr:false})}
+else if(PATHN==='/linux64'){D.title='thecli.ai Linux 64 - a 64-bit Linux in your browser';submit('linux 64',{addr:false})}
 redraw();stick();
 if(W.matchMedia('(pointer:fine)').matches)try{inp.focus({preventScroll:true})}catch(e){}
 W.addEventListener('load',()=>{size();park()});if(D.readyState==='complete')park();

@@ -100,15 +100,18 @@ python -c "import requests; print(requests.get('https://pypi.org/pypi/requests/j
 - Packages arrive through the same relay as other web requests, as plain `http://` addresses upgraded to HTTPS on the way out, up to 48 MB each. Programs that open their own HTTPS connections (`git clone https://...`, `pip install`) stay offline.
 - `site/vm/full/NOTICE.txt` says how the image was built and lists the licenses.
 
-### The 64-bit Linux: `/linux64`
+### The 64-bit Linux: `linux 64`
 
-`linux 64` links to https://thecli.ai/linux64, a separate page that runs Alpine Linux for x86_64. It is experimental.
+`linux 64` turns on Alpine Linux for x86_64 as a machine in the terminal, the same way `linux` turns on the 32-bit one: the same prompt, and `exit` returns to thecli. It is experimental.
 
-- The emulator is QEMU compiled to WebAssembly (the QEMU Wasm project). It needs shared memory, so the page is served cross-origin isolated (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`) and works in Chrome and Edge on a computer.
-- It loads about 120 MB and reaches a prompt in one to three minutes. The machine has 1 GB of memory and a 486 MB disk held in that memory. The emulator fails above about 1 GB.
+- The emulator is QEMU compiled to WebAssembly (the QEMU Wasm project). It needs shared memory, which a browser gives only to a cross-origin isolated page. `/linux64` is the terminal page served that way (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`), and `linux 64` typed anywhere else goes there. `ping` and `http` use a kind of request an isolated page may not send, so they stay on the standard page.
+- The machine runs in a frame, `site/vm64/engine.js`, that speaks the same messages as the 32-bit machine's frame, so the terminal's Linux mode drives either one. The frame is same-origin, because a sandboxed frame is not given shared memory.
+- A computer gets a machine with 1 GB of memory; the emulator reserves 2.3 GB for itself. A phone or tablet gets a small machine: 128 MB inside a 448 MB reservation (`qemu-small.wasm` is the same emulator with only that reservation changed). `linux 64 small` and `linux 64 full` pick one by hand.
+- It loads about 120 MB and reaches a prompt in one to two minutes. Nothing in it is kept between visits.
 - Two files are larger than one static asset may be (the emulator, 41 MB, and the root file system, 83 MB). They are stored in parts in `site/vm64/` and the Worker joins them (`vm64()` in `src/worker.js`).
+- `python`, `pip`, `node`, `npm`, `npx` and `brandfacts` typed in Linux mode run in thecli when the machine has no program of that name, which is the case here.
 - Internet: the network stack runs in the browser and asks for pages with `fetch`, so it reaches sites that answer a browser page (the npm registry, for example). The Alpine package servers do not, so `apk add` does not work there yet.
-- 64-bit programs run: the Codex CLI binary from its npm package downloads, unpacks and starts.
+- `/linux64?classic=1` is the earlier stand-alone page, with its own screen.
 
 ### Saving
 

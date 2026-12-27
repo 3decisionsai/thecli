@@ -4,12 +4,14 @@
    and prints what comes back as text. Programs that redraw the whole screen need a full terminal. */
 MACH.vm={label:'Linux VM',desc:'a real Linux running in your tab (BusyBox, about 13 MB to load)',uname:'Linux',os:'real Linux in a sandboxed emulator',alias:{}};
 let VM=null;
+/* On the isolated page, each box frame is asked for with iso=1, so it comes with the header that lets it load there. */
+const ISOQ=(W.crossOriginIsolated===true)?'&iso=1':'';
 const VMPASS=/^\s*(machine|machines|vm|linux|tab|tabs|upload|download|colour|color|xcp|copyto|copyfrom|clear|cls|theme|share|shot|save)\b/;
 function vmReset(){const v=VM;if(!v)return;if(typeof tabsReset==='function')tabsReset();VM=null;clearTimeout(v.t);for(const k of Object.keys(v.jobs))v.jobs[k].done({code:130});v.f.remove()}
 W.addEventListener('message',e=>{const v=VM;if(!v||e.source!==v.f.contentWindow||!e.data||e.data.vm!==1)return;const d=e.data,post=m=>v.f.contentWindow.postMessage(Object.assign({vm:1},m),'*');
-  if(d.loaded){if(v.name!==null)idb('get',vkey(v.kind,v.name||'main')).then(b=>b instanceof ArrayBuffer?b:b&&b.arrayBuffer?b.arrayBuffer():null).catch(()=>null).then(st=>{v.restored=!!st;try{v.f.contentWindow.postMessage({vm:1,op:'boot',state:st},'*',st?[st]:[])}catch(e){}});else post({op:'boot'});return}
-  if(typeof d.progress==='number'){v.alive();const mb=n=>(Math.max(0,+n||0)/1048576).toFixed(1);v.say(+d.total>2e6?'loading Linux: '+mb(d.got)+' of '+mb(d.total)+' MB ('+clamp(d.progress,0,100)+'%)':'loading the Linux machine: starting ...');return}
-  if(d.stage){v.alive();v.say('booting Linux ...');return}
+  if(d.loaded){if(v.kind==='64'||v.kind==='64s')post({op:'boot'});else if(v.name!==null)idb('get',vkey(v.kind,v.name||'main')).then(b=>b instanceof ArrayBuffer?b:b&&b.arrayBuffer?b.arrayBuffer():null).catch(()=>null).then(st=>{v.restored=!!st;try{v.f.contentWindow.postMessage({vm:1,op:'boot',state:st},'*',st?[st]:[])}catch(e){}});else post({op:'boot'});return}
+  if(typeof d.progress==='number'){v.alive();const mb=n=>(Math.max(0,+n||0)/1048576).toFixed(1);if(!v.t0)v.t0=Date.now();v.say(+d.total>2e6?'loading Linux: '+mb(d.got)+' of '+mb(d.total)+' MB ('+clamp(d.progress,0,100)+'%)':'loading the Linux machine: starting ...');return}
+  if(d.stage){v.alive();if(!v.t0)v.t0=Date.now();v.say(v.kind==='64'||v.kind==='64s'?'starting Linux 64 ... '+Math.round((Date.now()-v.t0)/1000)+' s':'booting Linux ...');return}
   if(d.net){vmNet(v,d);return}
   if(d.fail){v.rej(new Error('the Linux machine could not start: '+cut(String(d.fail),120)));return}
   if(d.ready){v.ok=true;clearTimeout(v.t);v.res();return}
@@ -34,8 +36,11 @@ const vkey=(kind,name)=>'vm3:'+kind+':'+name,VMETA='vm3:list',VAUTO='vm3:autosav
 function idb(op,key,val){if(HOSTED)return Promise.reject(new Error('saving is off in '+MODE+' mode'));return new Promise((res,rej)=>{let r;try{r=indexedDB.open('thecli',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onerror=()=>rej(r.error);
   r.onsuccess=()=>{const db=r.result;try{const tx=db.transaction('kv',op==='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),q=op==='get'?s.get(key):op==='put'?s.put(val,key):s.delete(key);
     tx.oncomplete=()=>{db.close();res(q.result)};tx.onerror=tx.onabort=()=>{db.close();rej(tx.error)}}catch(e){db.close();rej(e)}}})}
-async function vmUp(x,kind,name){if(kind===true)kind='full';if(VM&&kind&&(VM.kind!==kind||(name&&VM.name!==name)))vmReset();if(VM&&VM.ok)return 0;kind=kind||(VM?VM.kind:'small');const full=kind!=='small';let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
-  if(!VM){const f=el('iframe','hide');f.setAttribute('sandbox','allow-scripts');f.setAttribute('title','linux machine');f.src='/vm/vm?v=12'+(full?'&full=1':'')+(kind==='big'?'&mem=512':'')+(MODE==='embed'?'&embed=1':'');const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,kind,name:name||'main',last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
+async function vmUp(x,kind,name){if(kind===true)kind='full';if(VM&&kind&&(VM.kind!==kind||(name&&VM.name!==name)))vmReset();if(VM&&VM.ok)return 0;kind=kind||(VM?VM.kind:'small');const full=kind!=='small';let st=null;if(x.tty){st=el('div','o m',VM&&VM.last||(kind==='64'||kind==='64s'?'loading Linux 64 (about 120 MB) ...':full?'loading the full Linux (about 25 MB the first time) ...':'loading Linux (about 10 MB the first time) ...'));x.blk.append(st);follow(x.blk)}
+  if(!VM){const f=el('iframe','hide'),is64=kind==='64'||kind==='64s';f.setAttribute('title','linux machine');
+    /* The 64-bit machine needs shared memory, which a browser gives only to a frame of the same site on an isolated page. The others run in a sandboxed frame with an empty origin. */
+    if(is64){f.setAttribute('allow','cross-origin-isolated');f.src='/vm64/engine?v=16'+(kind==='64s'?'&small=1':'')}
+    else{f.setAttribute('sandbox','allow-scripts');f.src='/vm/vm?v=12'+(full?'&full=1':'')+(kind==='big'?'&mem=512':'')+(MODE==='embed'?'&embed=1':'')+ISOQ}const v={f,n:0,jobs:{},chok:{0:true},ok:false,full:!!full,kind,name:name||'main',last:'',note(){}};v.say=t=>{v.last=t;v.note(t)};
     v.ready=new Promise((res,rej)=>{v.res=res;v.rej=rej});v.ready.catch(()=>{});v.alive=()=>{clearTimeout(v.t);if(!v.ok)v.t=setTimeout(()=>v.rej(new Error('the Linux machine stopped loading. Check the connection and run: linux')),90000)};v.alive();VM=v;D.body.append(f)}
   const v=VM;v.note=t=>{if(st)st.textContent=t};
   try{await Promise.race([v.ready,new Promise((_,rej)=>{if(x.signal.aborted)rej(new Int());x.signal.addEventListener('abort',()=>rej(new Int()),{once:true})})])}
@@ -91,16 +96,19 @@ async function vmLine(t,blk,signal){const x=mkctx(true,null,blk,signal);x.name='
       /* python <file>: the file is in Linux, so it is copied into the Python box first. */
       const pf=/^\s*(python3?|py)\s+([^-\s][^\s]*)/.exec(t);if(pf){const c2=mkctx(false,null,blk,signal);c2.name='python';const b=await vmGet(c2,pf[2]).catch(()=>null);if(b){const c3=mkctx(false,null,blk,signal);await pyRun(c3,{op:'fsput',path:pf[2].split('/').pop(),buf:b.slice().buffer});t=t.replace(pf[2],pf[2].split('/').pop())}}return await runLine(t,blk,signal,true)}}
   S.status=await vmRun(x,t);return x.buf.join('\n')}
-const KINDS={small:'Linux',full:'Full Linux',big:'Big Linux'};
+const KINDS={small:'Linux',full:'Full Linux',big:'Big Linux','64':'Linux 64','64s':'Linux 64'};
 async function vmMeta(){try{return (await idb('get',VMETA))||{}}catch(e){return {}}}
 async function vmOn(x,kind,name){const st=await vmUp(x,kind,name);if(st)return st;setMachine('vm');const k=VM.kind;
-  x.print(VM.restored?KINDS[k]+' is on, as you saved it'+(VM.name!=='main'?' ('+VM.name+')':'')+'.':k==='small'?'Linux is on. exit turns it off. linux full is a bigger one with a package manager.':KINDS[k]+' is on. apk add <name> installs tools. linux save keeps it.');return 0}
+  x.print(VM.restored?KINDS[k]+' is on, as you saved it'+(VM.name!=='main'?' ('+VM.name+')':'')+'.':k==='small'?'Linux is on. exit turns it off. linux full is a bigger one with a package manager.':k==='64'||k==='64s'?'Linux 64 is on. exit turns it off.':KINDS[k]+' is on. apk add <name> installs tools. linux save keeps it.');return 0}
 C('linux','system views','Turn on a real Linux in this tab. exit turns it off.',async(a,x)=>{const k=(a[0]||'').toLowerCase(),n=(a[1]||'').toLowerCase();
-  if(k==='64'){x.print('The 64-bit Linux runs on its own page, in Chrome or Edge on a computer. It loads about 120 MB and starts in one to three minutes.');x.link('open the 64-bit Linux',SITE+'/linux64');return 0}
+  /* linux 64: a 64-bit Linux. It needs an isolated page, which is what /linux64 is: the same terminal with stricter headers. A phone gets the small machine. */
+  if(k==='64'&&a.length<=2&&(!n||n==='small'||n==='full')){if(W.crossOriginIsolated!==true){if(MODE==='embed')return x.err('linux: the 64-bit Linux runs on '+SITE+'/linux64');x.print('Opening the 64-bit Linux ...');W.location.href='/linux64';return 0}
+    const hand=/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)||(typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<4);
+    return vmOn(x,n==='small'||(hand&&n!=='full')?'64s':'64')}
   if(k==='full'&&a.length===1)return vmOn(x,'full');
   if(k==='big'&&a.length===1)return vmOn(x,'big');
   if(k==='small'&&a.length===1)return vmOn(x,'small');
-  if(k==='save'&&a.length<=2){if(!VM||!VM.ok)return x.err('linux: turn Linux on first.');if(n&&!SNAME.test(n))return x.err('linux: a save name is letters, digits, - and _, up to 24.');return vmSave(x,n||VM.name||'main')}
+  if(k==='save'&&a.length<=2){if(!VM||!VM.ok)return x.err('linux: turn Linux on first.');if(VM.kind==='64'||VM.kind==='64s')return x.err('linux: Linux 64 is not kept between visits.');if(n&&!SNAME.test(n))return x.err('linux: a save name is letters, digits, - and _, up to 24.');return vmSave(x,n||VM.name||'main')}
   if(k==='saves'&&a.length===1){const m=await vmMeta(),ks=Object.keys(m).sort();if(!ks.length)return x.print('No saved machines. linux save keeps the one that is on.');x.head('saved machines');
     for(const q of ks){const [,kind,name]=q.split(':');x.row('linux load '+name,KINDS[kind]+', '+(m[q].bytes/1048576).toFixed(0)+' MB, '+rel(m[q].at),'linux load '+name)}return 0}
   if(k==='load'&&a.length===2){const m=await vmMeta(),q=Object.keys(m).filter(t=>t.split(':')[2]===n).sort((p,r)=>m[r].at-m[p].at)[0];if(!q)return x.err('linux: there is no saved machine named '+cut(n,24)+'. linux saves lists them.');vmReset();return vmOn(x,q.split(':')[1],n)}

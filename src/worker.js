@@ -297,13 +297,29 @@ function vm64Headers(h, origin) {
   h.set('referrer-policy', 'no-referrer');
   return h;
 }
+/*
+ * /linux64 is the terminal page itself, served cross-origin isolated: the 64-bit machine needs shared memory, and a browser
+ * gives that only to an isolated page. There "linux 64" starts the machine in a frame (/vm64/engine) and the terminal drives it.
+ * /linux64?classic=1 is the earlier stand-alone page.
+ */
+async function isolatedPage(request, env, site) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'this page is read with GET.', { allow: 'GET, HEAD' });
+  const r = await env.ASSETS.fetch(new Request(new URL('/', site.origin), { method: request.method, headers: request.headers }));
+  const h = new Headers(r.headers);
+  h.set('cross-origin-opener-policy', 'same-origin');
+  h.set('cross-origin-embedder-policy', 'require-corp');
+  h.set('cache-control', 'no-cache');
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
 async function vm64(request, env, site) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'these files are read with GET.', { allow: 'GET, HEAD' });
+  if (site.pathname === '/linux64' && site.searchParams.get('classic') !== '1') return isolatedPage(request, env, site);
   const name = site.pathname === '/linux64' ? null : site.pathname.slice('/vm64/'.length);
   const big = name && Object.prototype.hasOwnProperty.call(VM64_PARTS, name) ? VM64_PARTS[name] : null;
   if (!big) {
     const r = await env.ASSETS.fetch(new Request(new URL(site.pathname, site.origin), request));
     const h = vm64Headers(new Headers(r.headers), site.origin);
+    if (name === 'engine') h.set('content-security-policy', vm64Csp(site.origin).replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
     h.delete('x-frame-options');
     if (r.ok) h.set('cache-control', name === null ? 'no-cache' : 'public, max-age=86400');
     return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
@@ -530,6 +546,8 @@ async function framed(request, env, csp, maxAge) {
   const h = new Headers(r.headers);
   /* In embed mode the terminal sits inside another site's page, so its boxes have that site as an ancestor too. */
   h.set('content-security-policy', new URL(request.url).searchParams.get('embed') === '1' ? csp.replace("frame-ancestors 'self'", 'frame-ancestors *') : csp);
+  /* On the isolated page (/linux64) a frame loads only if it carries this header too. */
+  if (new URL(request.url).searchParams.get('iso') === '1') h.set('cross-origin-embedder-policy', 'require-corp');
   h.delete('x-frame-options');
   h.delete('cross-origin-opener-policy');
   h.set('access-control-allow-origin', '*');
