@@ -534,7 +534,7 @@ An agent that cannot run a page can still run commands that read public informat
 - `https://thecli.ai/api` lists the commands offered and the limits.
 - `https://thecli.ai/mcp` is a Model Context Protocol server (streamable HTTP, no sign-in) with two tools: `run_command` and `list_commands`.
 
-Offered there: weather, dig, host, nslookup, ip, mail, propagation, stock, flight, holidays, advisory, alerts, drug, recalls, trials, pubmed, brandfacts, wiki, define, news, fx, iss, quakes, moon, sun, pkg, tldr, x, and the text tools (jq, base64, grep, sed, awk, sort, head, tail, wc, calc, cron, epoch and more). Pipes work.
+Offered there: weather, dig, host, nslookup, ip, mail, propagation, stock, flight, holidays, advisory, alerts, drug, recalls, trials, pubmed, brandfacts, wiki, movie, define, news, fx, iss, quakes, moon, sun, pkg, tldr, x, and the text tools (jq, base64, grep, sed, awk, sort, head, tail, wc, calc, cron, epoch and more). Pipes work.
 
 Not offered there: Linux, Node, Python, curl and anything that takes an address to fetch, runs code or uses a device. Those run in a browser, on the visitor's own machine, at https://thecli.ai/agent.
 

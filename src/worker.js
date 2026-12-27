@@ -376,7 +376,7 @@ async function hostedPage(request, env, site, embed) {
 const API_OK = new Set(('about help man source terms cal date echo env export false history hostname id printf pwd seq true type uname unset uptime which whoami ' +
   'awk column cut fold grep head nl rev sed sort tac tail tr uniq wc cat ' +
   'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
-  'define fx iss moon news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
+  'define fx iss moon movie news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
   'brandfacts stock drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
 const API_MAX_IN = 300, API_MAX_OUT = 60000, API_TIMEOUT_MS = 15000, API_MAX_FETCH = 12, API_CACHE_S = 60;
 const API_DAY = { ipReq: 300, ipBytes: 1e15, siteReq: 5000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 300 };
@@ -464,7 +464,7 @@ async function runCommand(raw, request, env, site, ctx) {
 const API_ABOUT = site => ({
   name: 'thecli.ai', what: 'Runs one terminal command that reads public information or works on text, and returns what it printed.',
   run: site.origin + '/api/run?cmd=weather+london', text: 'add &format=text for plain text', mcp: site.origin + '/mcp',
-  examples: ['weather london', 'dig thecli.ai', 'stock aapl', 'brandfacts time', 'wiki unix | head -3', 'echo hello | base64', 'help'],
+  examples: ['weather london', 'movie a few good men', 'dig thecli.ai', 'stock aapl', 'brandfacts time', 'wiki unix | head -3', 'echo hello | base64', 'help'],
   commands: [...API_OK].sort(),
   limits: { characters: API_MAX_IN, seconds: API_TIMEOUT_MS / 1000, output: API_MAX_OUT, perMinute: API_PER_CONNECTION, perDay: API_DAY.ipReq },
   browser: 'Linux, Node, Python and device commands run only in a browser: ' + site.origin + '/agent',
@@ -485,7 +485,7 @@ async function apiRun(request, env, site, ctx) {
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MCP_TOOLS = [
   { name: 'run_command', title: 'Run a thecli.ai command',
-    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, flight, wiki, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
+    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, flight, wiki, movie, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
     inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'One command line, at most 300 characters. Example: weather london', maxLength: API_MAX_IN } }, required: ['command'], additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true } },
   { name: 'list_commands', title: 'List thecli.ai commands',

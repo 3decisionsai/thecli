@@ -1264,6 +1264,53 @@ C('x tweet',GX,'Read a post or a profile on X.',async(a,x)=>{const s=(a[0]||'').
     x.print(num(p.followers||0)+' followers, '+num(p.following||0)+' following, '+num(p.tweets||0)+' posts');if(p.joined)x.mute('joined '+dday(p.joined));x.link('open the profile',p.url||'https://x.com/'+p.screen_name)}
   x.src('FxTwitter');return 0},{u:'x <post link or @name>   example: x @jack'});
 
+/* ---------- movie ---------- */
+/* A film's facts come from its Wikipedia article: the summary from the opening, the credits from the article's fact box.
+   The fact box is written in wiki markup, so mvClean turns one field of it into plain text and mvBox splits the box into fields. */
+function mvCut(s,open,close){let d=0;for(let i=0;i<s.length;i++){if(s.startsWith(open,i)){d++;i+=open.length-1}else if(s.startsWith(close,i)){d--;i+=close.length-1;if(d===0)return i+1}}return -1}
+function mvSplit(s){const out=[];let d=0,b=0,cur='';for(let i=0;i<s.length;i++){const two=s.substr(i,2);if(two==='{{'){d++;cur+=two;i++}else if(two==='}}'){d--;cur+=two;i++}else if(two==='[['){b++;cur+=two;i++}else if(two===']]'){b--;cur+=two;i++}else if(s[i]==='|'&&d===0&&b===0){out.push(cur);cur=''}else cur+=s[i]}out.push(cur);return out}
+const MVMON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function mvClean(v,depth=0){if(depth>6)return '';
+  v=String(v).replace(/<!--[\s\S]*?-->/g,'').replace(/<ref\b[^>]*\/>/gi,'').replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi,'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/?[a-z][^>]*>/gi,'');
+  let out='';for(let i=0;i<v.length;){const j=v.indexOf('{{',i);if(j<0){out+=v.slice(i);break}out+=v.slice(i,j);const e=mvCut(v.slice(j),'{{','}}');if(e<0){out+=v.slice(j+2);break}
+    const parts=mvSplit(v.slice(j+2,j+e-2)),name=parts[0].trim().toLowerCase().replace(/_/g,' '),args=parts.slice(1),pos=args.filter(a=>!/^\s*[a-z_ ]+\s*=/i.test(a));
+    let r='';
+    if(/^(film date|start date|release date)/.test(name)){const ds=[];for(let k=0;k<pos.length;){const y=pos[k]&&pos[k].trim();if(!/^\d{4}$/.test(y||'')){k++;continue}const m=+(pos[k+1]||'').trim(),d=+(pos[k+2]||'').trim();let t=(m>=1&&m<=12?MVMON[m-1]+' ':'')+(d?d+', ':'')+y;k+=m?(d?3:2):1;const loc=pos[k]&&!/^\s*\d{4}\s*$/.test(pos[k])?mvClean(pos[k],depth+1).trim():'';if(loc){t+=' ('+loc+')';k++}ds.push(t)}r=ds.slice(0,3).join('\n')}
+    else if(/^(ubl|unbulleted list|plainlist|plain list|hlist|flatlist|flat list|bulleted list|unbulleted|ublist|collapsible list|cslist|cast listing|indented plainlist|plainlist indent)$/.test(name))r=pos.map(a=>mvClean(a,depth+1)).join('\n');
+    else if(name==='based on')r=pos.map(a=>mvClean(a,depth+1).trim()).filter(Boolean).join(' by ');
+    else if(/^(us\$|usd|\$)$/.test(name))r='$'+mvClean(pos[0]||'',depth+1).trim();
+    else if(/^(gbp|£)$/.test(name))r='£'+mvClean(pos[0]||'',depth+1).trim();
+    else if(/^(eur|€)$/.test(name))r='€'+mvClean(pos[0]||'',depth+1).trim();
+    else if(/^(jpy|yen|¥)$/.test(name))r='¥'+mvClean(pos[0]||'',depth+1).trim();
+    else if(/^(krw|₩)$/.test(name))r='₩'+mvClean(pos[0]||'',depth+1).trim();
+    else if(/^(inr|inrconvert|₹)$/.test(name))r='₹'+mvClean(pos[0]||'',depth+1).trim()+(pos[1]&&/^[a-z]$/i.test(pos[1].trim())?({c:' crore',l:' lakh',b:' billion',m:' million'})[pos[1].trim().toLowerCase()]||'':'');
+    else if(/^(nowrap|nobr|small|smaller|avoid wrap|noitalic|lang|native name|transliteration|nihongo|okina|title|ill|interlanguage link|sortname|no wrap|resize|big)$/.test(name))r=mvClean(name==='lang'||name==='native name'||name==='transliteration'?pos[1]||pos[0]||'':pos[0]||'',depth+1);
+    else if(/^(efn|sfn|refn|citation needed|cn|r|cite|cite web|cite news|cite book|better source needed|update inline|dubious|clarify|fact|when|as of|#tag|notetag|ref|rp|failed verification|unreliable source\?|small ref)/.test(name))r='';
+    else r=pos.length===1?mvClean(pos[0],depth+1):'';
+    out+=r;i=j+e}
+  return out.replace(/\[\[(?:File|Image):[^\]]*\]\]/gi,'').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/\[https?:\/\/\S+\s+([^\]]*)\]/g,'$1').replace(/\[https?:\/\/\S+\]/g,'').replace(/'{2,}/g,'').replace(/&nbsp;|&#160;/g,' ').replace(/&ndash;|&#8211;/g,'–').replace(/&amp;/g,'&')}
+function mvList(v){return mvClean(v).split(/\n/).map(s=>s.replace(/^[\s*#:;]+/,'').replace(/\s+/g,' ').trim()).filter(s=>s&&!/^see (below|list|text)/i.test(s))}
+function mvBox(w){const m=/\{\{\s*Infobox\s+(film|Hollywood cartoon)\b/i.exec(w);if(!m)return null;const e=mvCut(w.slice(m.index),'{{','}}');if(e<0)return null;const f={};
+  for(const p of mvSplit(w.slice(m.index+2,m.index+e-2)).slice(1)){const k=p.indexOf('=');if(k<0)continue;const key=p.slice(0,k).trim().toLowerCase().replace(/[\s_]+/g,'_');if(key&&!(key in f))f[key]=p.slice(k+1)}return f}
+C('movie film',GL,'A film: summary, cast, director and studio.',async(a,x)=>{const q=a.join(' ').trim();if(!q)return usage(x);
+  const u='https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrlimit=8&gsrsearch='+encodeURIComponent('hastemplate:"Infobox film" '+q.slice(0,120))+'&prop=revisions%7Cdescription%7Cextracts&rvprop=content&rvslots=main&rvsection=0&exintro=1&explaintext=1&exsentences=3&exlimit=8';
+  const j=await getj(u,x);const pages=((j&&j.query&&j.query.pages)||[]).slice().sort((p,r)=>(p.index||0)-(r.index||0));let pg=null,box=null;
+  /* A page whose title is the words asked for comes first ("Casablanca (film)" for casablanca), then the search's own order. */
+  const norm=t=>String(t).toLowerCase().replace(/\s*\((?:\d{4} )?(?:[a-z]+ )?film\)$/,'').replace(/[^a-z0-9]+/g,' ').trim(),want=norm(q);
+  pages.sort((p,r)=>(norm(r.title)===want)-(norm(p.title)===want));
+  for(const p of pages){const w=p.revisions&&p.revisions[0]&&p.revisions[0].slots&&p.revisions[0].slots.main&&p.revisions[0].slots.main.content;const b=w&&mvBox(w);if(b){pg=p;box=b;break}}
+  if(!pg)return x.err('movie: no film named "'+cut(q,40)+'" was found.');
+  const one=k=>{for(const n of k){if(box[n]!=null){const l=mvList(box[n]);if(l.length)return l}}return null};
+  const rel=one(['released','release_date']),yr=rel&&(/\b(1[89]\d\d|20\d\d)\b/.exec(rel.join(' '))||[])[1];
+  x.head(pg.title.replace(/\s*\((?:\d{4} )?film\)$/,'')+(yr?' ('+yr+')':''));if(pg.description)x.mute(pg.description);
+  const ex=String(pg.extract||'').replace(/\s+/g,' ').trim();if(ex){x.print('');x.print(cut(ex,700));x.print('')}
+  const show=(label,keys,max)=>{const l=one(keys);if(!l)return;const more=max&&l.length>max?', and '+(l.length-max)+' more':'';x.kv(label,cut((max?l.slice(0,max):l).join(', ')+more,400))};
+  show('Director',['director','directors']);show('Writer',['writer','writers','screenplay']);if(box.story&&(box.writer||box.screenplay))show('Story',['story']);else if(!box.writer&&!box.screenplay)show('Writer',['story']);
+  show('Based on',['based_on']);show('Cast',['starring'],10);show('Narrator',['narrator','narrated_by']);show('Producer',['producer','producers'],5);show('Music',['music']);show('Camera',['cinematography']);
+  show('Studio',['studio','production_companies','production_company'],6);show('Distributor',['distributor','distributors'],4);
+  if(rel)x.kv('Released',cut(rel.slice(0,3).join('; '),300));show('Runtime',['runtime']);show('Country',['country','countries']);show('Language',['language','languages']);show('Budget',['budget']);show('Box office',['gross','box_office']);
+  x.link('https://en.wikipedia.org/wiki/'+encodeURIComponent(pg.title.replace(/ /g,'_')),'https://en.wikipedia.org/wiki/'+encodeURIComponent(pg.title.replace(/ /g,'_')));x.src('Wikipedia')},{u:'movie <title>'});
+
 /* ---------- the Node box: real npm, npx and node in a sandboxed frame ---------- */
 /* A full Node runtime (almostnode, MIT) runs inside a sandboxed frame with its own empty origin.
    The frame cannot read this page. The page and the frame exchange text messages only. */
@@ -1745,7 +1792,7 @@ C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecl
   o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## names that point to linux','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Runs in linux.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
 const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
 /* try: plain-language picks for a person who has never used a terminal. Each asks one question, then runs the command. */
-const TRY=[['weather','What is the weather in a city?','city > ','weather','london'],['flight','Look up a flight','flight number such as UA1, or two airports such as ASE to MIA > ','flight','UA1'],['medicine','What is a medicine for?','medicine name > ','medicine','advil'],['stock','How is a stock doing?','company or symbol > ','stock','apple'],['qr','Make a QR code for a link','link or text > ','qr','https://thecli.ai'],['games','Play a game']];
+const TRY=[['weather','What is the weather in a city?','city > ','weather','london'],['flight','Look up a flight','flight number such as UA1, or two airports such as ASE to MIA > ','flight','UA1'],['medicine','What is a medicine for?','medicine name > ','medicine','advil'],['stock','How is a stock doing?','company or symbol > ','stock','apple'],['movie','Look up a movie','movie title > ','movie','a few good men'],['qr','Make a QR code for a link','link or text > ','qr','https://thecli.ai'],['games','Play a game']];
 C('home start','start','Back to the start screen.',()=>{setTimeout(()=>{clearScreen();startScreen();redraw();stick()},0)});
 C('try','start','Six things to try, with no commands to learn.',async(a,x)=>{const k=(a[0]||'').toLowerCase(),t=TRY.find(t=>t[0]===k);
   if(!t){x.head('Tap one');for(const t of TRY)x.btns([[t[1],'try '+t[0]]]);return 0}
@@ -1762,7 +1809,7 @@ const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
 /* A link runs its command on open only when every command in it shows information. A command that runs code, asks the device for
    something, saves a file or opens a machine is typed at the prompt and waits for the person. A link-started command stops after a minute. */
-const LINKOK=new Set('home try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
+const LINKOK=new Set('home try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki movie film define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
 function linkOk(line){if(/[`]|\$\(/.test(line))return false;for(const part of line.split(/\|\||&&|[|;\n]/)){const w=part.trim().split(/\s+/);if(!w[0])return false;const c=CM[w[0].toLowerCase()];if(!c)return false;
     if(c.name==='npx'){if(!(w[1]&&Object.prototype.hasOwnProperty.call(PKGS,w[1])))return false}else if(!LINKOK.has(c.name))return false}return true}
 /* ---------- agent mode and embed mode ---------- */
