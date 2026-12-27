@@ -1,6 +1,7 @@
 html,body{margin:0;height:100%;background:#111;color:#e6e6e6;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overscroll-behavior:none}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden;box-sizing:border-box;padding:6px 8px 0}
 header{flex:none;font-weight:700;display:flex;gap:8px;align-items:baseline}
-a{color:#e6e6e6}.m{color:#8a8a8a;font-weight:400}.r{margin-left:auto;font-size:12px}
+a{color:#e6e6e6}.m{color:#8a8a8a;font-weight:400}.r{margin-left:auto;font-size:12px}.s{font-size:12px}
+#pb{flex:none;margin:4px 0;padding:8px;font:16px ui-monospace,Menlo,Consolas,monospace;background:#1c1c1c;color:#e6e6e6;border:1px solid #555;border-radius:4px}#pb[hidden]{display:none}
 #st{flex:none;margin:2px 0}#st:empty{display:none}
 #t{flex:1;min-height:0;overflow:hidden}

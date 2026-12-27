@@ -33,6 +33,13 @@ if (window.visualViewport) { visualViewport.addEventListener('resize', refit); v
 el.addEventListener('click', () => xterm.focus());
 setTimeout(fit, 0); setTimeout(fit, 400);
 
+/* Paste: a phone offers its Paste menu only in a real text field, so "paste" opens one. What is pasted or typed there goes to the terminal. */
+const pa = document.getElementById('pa'), pb = document.getElementById('pb');
+const pasteDone = () => { pb.value = ''; pb.hidden = true; refit(); xterm.focus(); };
+pa.addEventListener('click', e => { e.preventDefault(); pb.hidden = false; refit(); pb.focus(); });
+pb.addEventListener('paste', e => { const t = (e.clipboardData || window.clipboardData).getData('text'); e.preventDefault(); if (t) xterm.paste(t); pasteDone(); });
+pb.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (pb.value) xterm.paste(pb.value); pasteDone(); } else if (e.key === 'Escape') pasteDone(); });
+
 if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
   say('This browser cannot run the 64-bit machine.');
 } else {
