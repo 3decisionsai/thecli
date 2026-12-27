@@ -30,7 +30,24 @@ function fit() {
 let fitT = 0; const refit = () => { clearTimeout(fitT); fitT = setTimeout(fit, 60); };
 addEventListener('resize', refit); addEventListener('orientationchange', refit);
 if (window.visualViewport) { visualViewport.addEventListener('resize', refit); visualViewport.addEventListener('scroll', refit); }
-el.addEventListener('click', () => xterm.focus());
+/* Touch screens: the command line is a real text field, so typing, paste and dictation work as in any text field.
+   Return sends the line. The four keys send what a phone keyboard has no key for. A keyboard and mouse type straight into the terminal. */
+const touch = matchMedia('(pointer:coarse)').matches, row = document.getElementById('row'), inp = document.getElementById('in');
+const send = d => xterm._core.coreService.triggerDataEvent(d, true);
+const KEYS = { c: '\x03', tab: '\t', up: '\x1b[A', esc: '\x1b' };
+if (touch) {
+  row.hidden = false;
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); send(inp.value + '\r'); inp.value = ''; }
+    else if (e.key === 'Backspace' && !inp.value) send('\x7f');
+  });
+  for (const b of row.querySelectorAll('button')) {
+    b.addEventListener('pointerdown', e => e.preventDefault());            // the keyboard stays up
+    b.addEventListener('click', () => { const k = b.dataset.k; send((k === 'tab' ? inp.value : '') + KEYS[k]); if (k === 'tab') inp.value = ''; inp.focus(); });
+  }
+  el.addEventListener('click', () => inp.focus());
+} else el.addEventListener('click', () => xterm.focus());
+const focusInput = () => (touch ? inp : xterm).focus();
 setTimeout(fit, 0); setTimeout(fit, 400);
 
 if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
@@ -42,7 +59,7 @@ if (!self.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
   /* log in as root once, when the login prompt first appears */
   const timer = setInterval(() => {
     const b = xterm.buffer.active, l = b.getLine(b.baseY + b.cursorY), line = l ? l.translateToString(true) : '';
-    if (/login:\s*$/.test(line)) { clearInterval(timer); say(''); fit(); xterm.paste('root\n'); xterm.focus(); }
+    if (/login:\s*$/.test(line)) { clearInterval(timer); say(''); fit(); xterm.paste('root\n'); focusInput(); }
   }, 500);
   const stackAddress = 'http://localhost:9999/';
   Module.websocket = { url: stackAddress };
