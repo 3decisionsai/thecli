@@ -11,7 +11,7 @@ vars = { RELAY = "on" }
 directory = "./site"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/relay", "/node/*", "/vm/*", "/py/*", "/linux64", "/vm64/*", "/agent", "/embed", "/api", "/api/*", "/mcp", "/x", "/", "/linux", "/linux.html", "/linux/", "/terms", "/terms.html", "/terms/"]
+run_worker_first = ["/relay", "/node/*", "/vm/*", "/py/*", "/linux64", "/vm64/*", "/agent", "/embed", "/api", "/api/*", "/og/*", "/mcp", "/x", "/", "/linux", "/linux.html", "/linux/", "/terms", "/terms.html", "/terms/"]
 
 # The relay stores and logs nothing.
 [observability]
@@ -38,7 +38,7 @@ routes = [
 directory = "./site"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/relay", "/node/*", "/vm/*", "/py/*", "/linux64", "/vm64/*", "/agent", "/embed", "/api", "/api/*", "/mcp", "/x", "/", "/linux", "/linux.html", "/linux/", "/terms", "/terms.html", "/terms/"]
+run_worker_first = ["/relay", "/node/*", "/vm/*", "/py/*", "/linux64", "/vm64/*", "/agent", "/embed", "/api", "/api/*", "/og/*", "/mcp", "/x", "/", "/linux", "/linux.html", "/linux/", "/terms", "/terms.html", "/terms/"]
 [env.production.observability]
 enabled = false
 [[env.production.durable_objects.bindings]]
@@ -54,7 +54,7 @@ name = "thecli-preview"
 directory = "./site"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/relay", "/node/*", "/vm/*", "/py/*", "/linux64", "/vm64/*", "/agent", "/embed", "/api", "/api/*", "/mcp", "/x", "/", "/linux", "/linux.html", "/linux/", "/terms", "/terms.html", "/terms/"]
+run_worker_first = ["/relay", "/node/*", "/vm/*", "/py/*", "/linux64", "/vm64/*", "/agent", "/embed", "/api", "/api/*", "/og/*", "/mcp", "/x", "/", "/linux", "/linux.html", "/linux/", "/terms", "/terms.html", "/terms/"]
 [env.preview.observability]
 enabled = false
 [[env.preview.durable_objects.bindings]]

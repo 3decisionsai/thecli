@@ -14,6 +14,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { load } from './cli-server.js';
+import { OG_CHARS, OG_FONTS } from './og-font.js';
 
 /* Limiter: one in-memory counter. Nothing is written to storage. */
 export class Limiter extends DurableObject {
@@ -783,6 +784,131 @@ async function mktApi(request, env, site, ctx) {
   return new Response(body, { status: r.status, headers: apiHeaders(type) });
 }
 
+/*
+ * Link previews. A link such as https://thecli.ai/?run=company+nike, pasted into Messages, Slack or a post, shows the command
+ * as its title and a picture of the terminal with the command's real answer.
+ *   - The page at / or /x with ?run= is the same page with its title and preview tags changed. Nothing runs for an ordinary visitor.
+ *   - /og/run.png?c=<command> is the picture (1200 x 630 PNG). It runs the command the way /api/run does: same list of commands,
+ *     same limits, same refusal of anything that looks like a key. A picture is kept for ten minutes.
+ *   - A program that fetches previews (it names itself in its User-Agent) also gets the answer's first lines as the description.
+ * The picture is drawn here: gray pixels, a font stored in src/og-font.js, and the PNG packed with the runtime's own compressor.
+ */
+const OG_W = 1200, OG_H = 630, OG_KEEP_S = 600;
+const OG_PREVIEWERS = /facebookexternalhit|facebot|twitterbot|slackbot|slack-imgproxy|whatsapp|telegrambot|discordbot|linkedinbot|skypeuripreview|pinterest|redditbot|iframely|embedly|mastodon|bluesky|signal/i;
+let ogGlyphs = null;
+function ogFont(i) {
+  if (!ogGlyphs) ogGlyphs = OG_FONTS.map(() => null);
+  if (!ogGlyphs[i]) { const f = OG_FONTS[i], bin = atob(f.d), d = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) d[k] = bin.charCodeAt(k); ogGlyphs[i] = { w: f.w, h: f.h, d, at: new Map(Array.from(OG_CHARS).map((c, n) => [c, n])) }; }
+  return ogGlyphs[i];
+}
+/* Which commands a link may show: one line, of a size /api/run takes, starting with a command that list allows, with no key in it. */
+function ogCommand(raw) {
+  const line = String(raw == null ? '' : raw).replace(/[\r\n\t]+/g, ' ').trim().replace(/^(npx|npm)\s+(brandfacts|bfp)\b/i, 'brandfacts');
+  if (!line || line.length > 120 || KEYLIKE.test(line) || /[\x00-\x1f\x7f]/.test(line)) return '';
+  return API_OK.has(line.split(/\s+/)[0].toLowerCase()) ? line : '';
+}
+/* The answer as rows for the picture: the largest of three letter sizes that fits its columns, long sentences wrapped, the rest cut. */
+function ogRows(cmd, output) {
+  const src = String(output || '').replace(/\t/g, '  ').split('\n').map(l => l.replace(/\s+$/, '')).filter((l, i, a) => l || (i && a[i - 1]));
+  while (src.length && !src[src.length - 1]) src.pop();
+  const table = src.slice(0, 14).filter(l => l.length <= 68 && (/\S {2,}\S/.test(l) || /[\u2581-\u2588]/.test(l)));
+  const need = Math.max(cmd.length + 6 > 55 ? 0 : cmd.length + 6, ...table.map(l => l.length), 20);
+  let fi = OG_FONTS.findIndex(f => Math.floor((OG_W - 100) / f.w) >= need); if (fi < 0) fi = OG_FONTS.length - 1;
+  const f = OG_FONTS[fi], cols = Math.floor((OG_W - 100) / f.w), max = Math.floor((OG_H - 80) / f.h) - 1, rows = [];
+  for (const l of src) {
+    if (rows.length >= max) break;
+    const ch = Array.from(l);
+    if (ch.length <= cols) { rows.push(l); continue; }
+    if (/\S {2,}\S/.test(l) || !/ /.test(l)) { rows.push(ch.slice(0, cols - 1).join('') + '…'); continue; }
+    let cur = '', n = 0;
+    for (const w of l.split(' ')) {
+      if (Array.from(cur).length + w.length + 1 > cols && cur) { if (++n === 3) { cur = Array.from(cur).slice(0, cols - 1).join('') + '…'; break; } rows.push(cur); cur = w; }
+      else cur = cur ? cur + ' ' + w : w;
+    }
+    rows.push(cur);
+  }
+  const cut = rows.length > max || src.length > rows.length && rows.length >= max;
+  return { fi, cols, rows: rows.slice(0, max), cut };
+}
+const OG_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function ogChunk(type, data) {
+  const out = new Uint8Array(12 + data.length), v = new DataView(out.buffer);
+  v.setUint32(0, data.length); for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i); out.set(data, 8);
+  let c = 0xffffffff; for (let i = 4; i < 8 + data.length; i++) c = OG_CRC[(c ^ out[i]) & 255] ^ (c >>> 8);
+  v.setUint32(8 + data.length, (c ^ 0xffffffff) >>> 0); return out;
+}
+async function ogPng(cmd, output) {
+  const { fi, cols, rows, cut } = ogRows(cmd, output), f = ogFont(fi), BG = 17, stride = OG_W + 1;
+  const px = new Uint8Array(stride * OG_H).fill(BG); for (let y = 0; y < OG_H; y++) px[y * stride] = 0;
+  const draw = (text, row, col, fg) => {
+    for (const ch of Array.from(text)) {
+      if (col >= cols) break;
+      const x0 = 50 + col * f.w, y0 = 40 + row * f.h, code = ch.codePointAt(0); col++;
+      if (ch === ' ') continue;
+      if (code >= 0x2581 && code <= 0x2588) { const top = y0 + f.h - Math.round(f.h * (code - 0x2580) / 8); for (let y = top; y < y0 + f.h; y++) px.fill(fg, y * stride + 1 + x0, y * stride + 1 + x0 + f.w); continue; }
+      if (!f.at.has(ch)) continue; /* a character the font lacks, such as an emoji, leaves its cell empty */
+      const n = f.at.get(ch), base = n * f.w * f.h;
+      for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+        const k = base + y * f.w + x, a = k & 1 ? f.d[k >> 1] & 15 : f.d[k >> 1] >> 4;
+        if (a) px[(y0 + y) * stride + 1 + x0 + x] = BG + Math.round((fg - BG) * a / 15);
+      }
+    }
+    return col;
+  };
+  const shown = Array.from(cmd).length + 6 > cols ? Array.from(cmd).slice(0, cols - 7).join('') + '…' : cmd;
+  draw(shown, 0, draw('cli $ ', 0, 0, 140), 255);
+  rows.forEach((r, i) => draw(r, i + 1, 0, i === 0 ? 245 : /^source: /.test(r) ? 130 : 205));
+  if (cut) draw('…', rows.length, Math.max(0, cols - 1), 130);
+  const packed = new Uint8Array(await new Response(new Blob([px]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const head = new Uint8Array(13), hv = new DataView(head.buffer); hv.setUint32(0, OG_W); hv.setUint32(4, OG_H); head[8] = 8; head[9] = 0;
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), ogChunk('IHDR', head), ogChunk('IDAT', packed), ogChunk('IEND', new Uint8Array(0))];
+  const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0; for (const p of parts) { png.set(p, o); o += p.length; }
+  return png;
+}
+async function ogImage(request, env, site, ctx) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return reply(405, 'this picture is read with GET.', { allow: 'GET, HEAD' });
+  const plain = () => new Response(null, { status: 302, headers: { location: site.origin + '/og.png', 'cache-control': 'public, max-age=60' } });
+  const cmd = ogCommand(site.searchParams.get('c'));
+  if (site.pathname !== '/og/run.png' || !cmd) return plain();
+  const cacheKey = new Request(site.origin + '/og/_c1/run.png?c=' + encodeURIComponent(cmd.toLowerCase())), cache = caches.default;
+  const headers = { 'content-type': 'image/png', 'cache-control': 'public, max-age=' + OG_KEEP_S, 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+  try { const hit = await cache.match(cacheKey); if (hit) return new Response(hit.body, { status: 200, headers }); } catch { /* no cache */ }
+  let r; try { r = await runCommand(cmd, request, env, site, ctx); } catch { return plain(); }
+  if (!r || r.error || r.status !== 0 || !String(r.output || '').trim()) return plain();
+  let png; try { png = await ogPng(cmd, r.output); } catch { return plain(); }
+  ctx.waitUntil(cache.put(cacheKey, new Response(png, { headers })).catch(() => {}));
+  return new Response(png, { status: 200, headers });
+}
+/* The page for a link that carries a command: the same page, with the command in its title and preview tags. */
+async function ogPage(request, env, site, ctx) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  if (site.pathname !== '/' && site.pathname !== '/x') return null;
+  const cmd = ogCommand(site.searchParams.get('run'));
+  if (!cmd) return null;
+  const r = await env.ASSETS.fetch(new Request(new URL(site.pathname, site.origin), { method: 'GET', headers: { accept: request.headers.get('accept') || 'text/html' } }));
+  if (!r.ok || !/text\/html/i.test(r.headers.get('content-type') || '')) return null;
+  let about = 'Opens thecli.ai, a terminal in the browser, and runs: ' + cmd;
+  if (OG_PREVIEWERS.test(request.headers.get('user-agent') || '')) {
+    /* A preview fetcher waits only a few seconds, so the answer is given five; the picture carries it either way. */
+    try {
+      const got = await Promise.race([runCommand(cmd, request, env, site, ctx), new Promise(done => setTimeout(() => done(null), 5000))]);
+      if (got && !got.error && got.status === 0) {
+        const text = String(got.output || '').split('\n').map(l => l.replace(/\s{2,}/g, ' ').replace(/[\u2581-\u2588]+/g, '').trim()).filter(l => l && !/^source: /.test(l)).slice(0, 8).join(' · ');
+        if (text) about = text.length > 240 ? text.slice(0, 239) + '…' : text;
+      }
+    } catch { /* the plain description stays */ }
+  }
+  const title = cmd + ' · thecli.ai', img = site.origin + '/og/run.png?c=' + encodeURIComponent(cmd), here = site.origin + site.pathname + '?run=' + encodeURIComponent(cmd).replace(/%20/g, '+');
+  const set = v => ({ element(e) { e.setAttribute('content', v); } });
+  const page = new HTMLRewriter()
+    .on('title', { element(e) { e.setInnerContent(title); } })
+    .on('meta[property="og:title"]', set(title)).on('meta[property="og:description"]', set(about)).on('meta[name="description"]', set(about))
+    .on('meta[property="og:url"]', set(here)).on('meta[property="og:image"]', set(img)).on('meta[name="twitter:image"]', set(img))
+    .transform(r);
+  const h = new Headers(r.headers); h.delete('content-length'); h.delete('etag'); h.delete('last-modified'); h.set('cache-control', 'public, max-age=300');
+  return new Response(request.method === 'HEAD' ? null : page.body, { status: 200, headers: h });
+}
+
 async function apiRun(request, env, site, ctx) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'this address is read with GET.' }, { allow: 'GET, HEAD, OPTIONS' });
@@ -888,8 +1014,10 @@ export default {
     if (site.pathname === '/api' || site.pathname.startsWith('/api/')) { try { return await apiRun(request, env, site, ctx); } catch { return json(500, { error: 'the command could not finish.' }); } }
     if (site.pathname === '/mcp') { try { return await mcp(request, env, site, ctx); } catch { return json(500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'the server could not finish this request.' } }); } }
     if (site.pathname === '/agent' || site.pathname === '/embed') return hostedPage(request, env, site, site.pathname === '/embed');
+    if (site.pathname.startsWith('/og/')) { try { return await ogImage(request, env, site, ctx); } catch { return new Response(null, { status: 302, headers: { location: site.origin + '/og.png' } }); } }
     const agentPage = await mobian(request, env, site);
     if (agentPage) return agentPage;
+    if (site.searchParams.has('run')) { try { const p = await ogPage(request, env, site, ctx); if (p) return p; } catch { /* the plain page is served */ } }
     return env.ASSETS.fetch(request);
   },
 };

@@ -500,6 +500,10 @@ The hosted site's terms of use are at https://thecli.ai/terms and in `site/terms
 
 MIT. See `LICENSE`.
 
+## Link previews
+
+A link that carries a command, such as `https://thecli.ai/?run=company+nike`, previews with the command as its title and a picture of the terminal showing the command's answer. The picture is `/og/run.png?c=<command>`: it takes the commands `/api/run` takes, under the same limits, and is kept for ten minutes. Opening the link fills in the command; a link that would run code waits for a tap.
+
 ## Finance
 
 `finance` lists these. `indices` shows world stock indices; `movers` the day's gainers, losers and most active; `chart apple 5y` a price history drawn in the terminal; `dividends coca cola` payments, yield and splits; `company nvidia` a company at a glance (what it is, where, share price, market value, revenue, profit); `financials microsoft` five fiscal years side by side; `rates` the Fed, Treasury yields and mortgage rates; `currencies` and `commodities` the day's prices; `econ japan` a country's economy in numbers.
