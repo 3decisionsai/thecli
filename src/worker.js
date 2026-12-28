@@ -374,7 +374,7 @@ async function hostedPage(request, env, site, embed) {
  * names only, no line that carries a key. 10 commands a minute and 300 a day for one connection, 5,000 a day for
  * everyone. Each call starts with a fresh shell, so nothing one caller sets is seen by another. Nothing is stored or logged.
  */
-const API_OK = new Set(('about help man source terms cal date echo env export false history hostname id printf pwd seq true type uname unset uptime which whoami ' +
+const API_OK = new Set(('about help list commands man source terms cal date echo env export false history hostname id printf pwd seq true type uname unset uptime which whoami ' +
   'awk column cut fold grep head nl rev sed sort tac tail tr uniq wc cat ' +
   'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
   'define fx iss moon movie news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +

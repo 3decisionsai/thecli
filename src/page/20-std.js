@@ -29,7 +29,7 @@ function lsLong(name,n){return (isDir(n)?'dr-xr-xr-x':'-r--r--r--')+' 1 guest gu
 
 /* ---------- shell basics ---------- */
 const G1='shell',G2='text filters',G3='data tools',G4='files',G5='network';
-C('help','start','List every command.',(a,x)=>{
+C('help list commands','start','List every command.',(a,x)=>{
   if(a[0])return x.run(['man',a[0]]);
   if(S.helps>=3){S.helps=0;x.head('hidden list');for(const [n,d] of [['vim','how to leave vim'],['exit','a goodbye'],['sudo <anything>','permission check'],['make me a sandwich','the classic'],['sudo make me a sandwich','the classic, part two']])x.row(n,d,n);x.print('')}
   x.head('thecli.ai commands');
