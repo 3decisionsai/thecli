@@ -377,7 +377,7 @@ const API_OK = new Set(('about help man source terms cal date echo env export fa
   'awk column cut fold grep head nl rev sed sort tac tail tr uniq wc cat ' +
   'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
   'define fx iss moon movie news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
-  'brandfacts stock 10q 10k 8k 13f filings drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
+  'brandfacts stock 10q 10k 8k 13f filings indices commodities currencies movers chart dividends rates financials company econ finance drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
 const API_MAX_IN = 300, API_MAX_OUT = 60000, API_TIMEOUT_MS = 15000, API_MAX_FETCH = 12, API_CACHE_S = 60;
 const API_DAY = { ipReq: 300, ipBytes: 1e15, siteReq: 5000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 300 };
 const API_PER_CONNECTION = 10, API_PER_MINUTE_TOTAL = 200;
@@ -412,6 +412,7 @@ function shell(request, env, site, ctx, ip, count) {
       return relay(new Request(site.origin + '/relay', { method: 'POST', headers: { origin: site.origin, 'content-type': 'application/json', 'cf-connecting-ip': ip, 'x-thecli-mode': 'hosted' }, body: init.body }), env, site, ctx);
     }
     /* The 10q and 10k commands ask this site for a filing's figures; here that is a call, not a request to itself. */
+    if (raw.startsWith('/api/mkt/')) return mktApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
     if (raw.startsWith('/api/sec/')) return secApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
     const target = checkTarget(raw, site.hostname);
     if (!target) throw new TypeError('that address is not reachable from here.');
@@ -466,7 +467,7 @@ async function runCommand(raw, request, env, site, ctx) {
 const API_ABOUT = site => ({
   name: 'thecli.ai', what: 'Runs one terminal command that reads public information or works on text, and returns what it printed.',
   run: site.origin + '/api/run?cmd=weather+london', text: 'add &format=text for plain text', mcp: site.origin + '/mcp',
-  examples: ['weather london', '10q apple', 'movie a few good men', 'dig thecli.ai', 'stock aapl', 'brandfacts time', 'wiki unix | head -3', 'echo hello | base64', 'help'],
+  examples: ['weather london', '10q apple', 'company nvidia', 'rates', 'indices', 'movie a few good men', 'dig thecli.ai', 'stock aapl', 'brandfacts time', 'wiki unix | head -3', 'echo hello | base64', 'help'],
   commands: [...API_OK].sort(),
   limits: { characters: API_MAX_IN, seconds: API_TIMEOUT_MS / 1000, output: API_MAX_OUT, perMinute: API_PER_CONNECTION, perDay: API_DAY.ipReq },
   browser: 'Linux, Node, Python and device commands run only in a browser: ' + site.origin + '/agent',
@@ -478,6 +479,7 @@ const API_ABOUT = site => ({
  *   /api/sec/company?q=apple&forms=10-Q     who files under that name or ticker, and their list of filings
  *   /api/sec/facts?cik=..&acc=..            the key figures tagged in one filing
  *   /api/sec/holdings?cik=..&acc=..         the positions in one 13F filing, added up by company
+ *   /api/sec/history?cik=..                 the same key figures for the last six fiscal years, and the share count
  * The SEC publishes these in pieces (a name search, a filing list of up to several megabytes, one file per tagged concept, a
  * holdings table in XML). Gathering them here means the page makes one small request for each step. Anyone may call these;
  * they return public data only. Limits: 30 requests a minute and 600 a day for one connection, 20,000 a day for everyone.
@@ -504,7 +506,9 @@ async function secCompany(site) {
     /* A bank files thousands of prospectuses a year. They are left out unless one was asked for, so the list stays small. */
     if (!forms.some(f => /^(424B|FWP)/.test(f))) list = list.filter(f => !/^(424B\d|FWP)/.test(f.form));
     const hit = forms.length ? list.find(f => forms.includes(f.form)) : list[0];
-    return { c: { cik, name: d.name || '', ticker: (d.tickers || [])[0] || '', fye: d.fiscalYearEnd || '', sic: d.sicDescription || '', list: list.slice(0, 800) }, has: !!hit, live: !!hit && hit.filed >= recent };
+    const biz = (d.addresses && d.addresses.business) || {};
+    return { c: { cik, name: d.name || '', ticker: (d.tickers || [])[0] || '', fye: d.fiscalYearEnd || '', sic: d.sicDescription || '', exchange: (d.exchanges || [])[0] || '', city: String(biz.city || '').slice(0, 40), state: String(biz.stateOrCountryDescription || biz.stateOrCountry || '').slice(0, 40),
+      incorporated: String(d.stateOfIncorporationDescription || d.stateOfIncorporation || '').slice(0, 40), website: String(d.website || '').slice(0, 80), list: list.slice(0, 800) }, has: !!hit, live: !!hit && hit.filed >= recent };
   };
   /* A name can match several filers (Bridgewater the bank and Bridgewater the fund, or a fund's old and current entities).
      Taken in the SEC's own order: the first that filed the form asked for in the last year and a half, else the first that ever did. */
@@ -559,6 +563,51 @@ async function secFacts(cik, acc) {
   return { status: 200, body: { cik, acc, facts }, keep: answered === SEC_TAGS.length ? 86400 : 0 };
 }
 
+/* A company's last six fiscal years for the same tagged figures, and its share count, for the financials and company commands. */
+async function secHistory(cik) {
+  const rows = {}, raw = {}; let answered = 0, shares = null;
+  const one = async tag => {
+    try {
+      const r = await secGet('https://data.sec.gov/api/xbrl/companyconcept/CIK' + cik + '/us-gaap/' + tag + '.json', 12000);
+      if (r.status === 404) { answered++; return; }
+      if (!r.ok) return;
+      const j = await r.json(); answered++;
+      const list = (j.units && (j.units.USD || j.units['USD/shares'])) || [];
+      /* Annual figures only: from a 10-K, a full-year span for a flow, the year end for a balance. A restated year keeps its latest filing. */
+      const by = new Map();
+      for (const v of list) {
+        if (!/^10-K/.test(v.form || '') || v.fp !== 'FY') continue;
+        if (v.start) { const days = (Date.parse(v.end) - Date.parse(v.start)) / 864e5; if (days < 340 || days > 390) continue; }
+        const old = by.get(v.end); if (!old || (v.filed || '') >= (old.filed || '')) by.set(v.end, v);
+      }
+      if (by.size) raw[tag] = by;
+    } catch { /* this tag is left out */ }
+  };
+  const sh = (async () => {
+    try {
+      const r = await secGet('https://data.sec.gov/api/xbrl/companyconcept/CIK' + cik + '/dei/EntityCommonStockSharesOutstanding.json', 12000); if (!r.ok) return;
+      const list = ((await r.json()).units || {}).shares || []; const last = list.slice().sort((a, b) => (a.end < b.end ? -1 : 1)).pop();
+      if (last) shares = { value: last.val, asof: last.end };
+    } catch { /* left out */ }
+  })();
+  await Promise.all(SEC_TAGS.slice(0, 8).map(one).concat([sh]));
+  await Promise.all(SEC_TAGS.slice(8).map(one));
+  if (!answered) return { status: 502, body: { error: 'the SEC did not answer. Try again in a minute.' } };
+  /* The fiscal year ends come from the income figures; a balance is matched to the same year end, give or take a few days. */
+  /* A company can change the tag it reports a figure under, so the year ends are gathered from every income and cash-flow tag, and only the unbroken recent run is kept. */
+  const seen = new Set();
+  for (const t of ['NetIncomeLoss', 'ProfitLoss', 'RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'RevenuesNetOfInterestExpense', 'SalesRevenueNet', 'OperatingIncomeLoss', 'NetCashProvidedByUsedInOperatingActivities']) if (raw[t]) for (const k of raw[t].keys()) seen.add(k);
+  if (!seen.size) for (const by of Object.values(raw)) for (const k of by.keys()) seen.add(k);
+  let ends = [...seen].sort();
+  ends = ends.filter((e, i) => !ends.slice(0, i).some(o => Math.abs(Date.parse(e) - Date.parse(o)) <= 20 * 864e5));
+  const newest = ends.length ? Date.parse(ends[ends.length - 1]) : 0;
+  ends = ends.filter(e => newest - Date.parse(e) < 5.2 * 365 * 864e5).slice(-6);
+  for (const [tag, by] of Object.entries(raw)) {
+    rows[tag] = ends.map(e => { if (by.has(e)) return by.get(e).val; for (const [k, v] of by) if (Math.abs(Date.parse(k) - Date.parse(e)) <= 6 * 864e5) return v.val; return null; });
+  }
+  return { status: 200, body: { cik, ends, rows, shares }, keep: answered === SEC_TAGS.length ? 86400 : 0 };
+}
+
 async function secHoldings(cik, acc) {
   const base = 'https://www.sec.gov/Archives/edgar/data/' + Number(cik) + '/' + acc.replace(/-/g, '');
   const ir = await secGet(base + '/index.json');
@@ -586,11 +635,12 @@ async function secApi(request, env, site, ctx) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'this address is read with GET.' }, { allow: 'GET, HEAD, OPTIONS' });
   const what = site.pathname.slice('/api/sec/'.length);
-  if (what !== 'company' && what !== 'facts' && what !== 'holdings') return json(404, { error: 'the addresses here are /api/sec/company, /api/sec/facts and /api/sec/holdings.' });
+  if (!['company', 'facts', 'holdings', 'history'].includes(what)) return json(404, { error: 'the addresses here are /api/sec/company, /api/sec/facts, /api/sec/holdings and /api/sec/history.' });
   const cik = site.searchParams.get('cik') || '', acc = site.searchParams.get('acc') || '';
-  if (what !== 'company' && (!/^\d{10}$/.test(cik) || !/^\d{10}-\d{2}-\d{6}$/.test(acc))) return json(400, { error: 'give cik (ten digits) and acc (a filing number such as 0000320193-26-000020).' });
+  if (what === 'history' && !/^\d{10}$/.test(cik)) return json(400, { error: 'give cik (ten digits).' });
+  if (what !== 'company' && what !== 'history' && (!/^\d{10}$/.test(cik) || !/^\d{10}-\d{2}-\d{6}$/.test(acc))) return json(400, { error: 'give cik (ten digits) and acc (a filing number such as 0000320193-26-000020).' });
   const keyUrl = what === 'company'
-    ? site.origin + '/api/sec/_c2/company?q=' + encodeURIComponent((site.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80)) + '&f=' + encodeURIComponent((site.searchParams.get('forms') || '').toUpperCase().slice(0, 60))
+    ? site.origin + '/api/sec/_c3/company?q=' + encodeURIComponent((site.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80)) + '&f=' + encodeURIComponent((site.searchParams.get('forms') || '').toUpperCase().slice(0, 60))
     : site.origin + '/api/sec/_c/' + what + '?cik=' + cik + '&acc=' + acc;
   const cacheKey = new Request(keyUrl), cache = caches.default, type = { 'content-type': 'application/json; charset=utf-8' };
   try { const hit = await cache.match(cacheKey); if (hit) return new Response(hit.body, { status: 200, headers: apiHeaders(type) }); } catch { /* no cache */ }
@@ -602,8 +652,132 @@ async function secApi(request, env, site, ctx) {
     if (verdict !== 'ok') return json(429, { error: verdict === 'mine' ? 'this connection has reached its limit for today.' : 'too many requests. Wait one minute.' }, { 'retry-after': verdict === 'mine' ? '3600' : '60' });
   }
   let r;
-  try { r = what === 'company' ? await secCompany(site) : what === 'facts' ? await secFacts(cik, acc) : await secHoldings(cik, acc); }
+  try { r = what === 'company' ? await secCompany(site) : what === 'facts' ? await secFacts(cik, acc) : what === 'history' ? await secHistory(cik) : await secHoldings(cik, acc); }
   catch { return json(502, { error: 'the SEC did not answer in time. Try again in a minute.' }); }
+  const body = JSON.stringify(r.body);
+  if (r.status === 200 && r.keep) ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + r.keep } })).catch(() => {}));
+  return new Response(body, { status: r.status, headers: apiHeaders(type) });
+}
+
+/*
+ * /api/mkt/...: what the finance commands read. All GET, all public data, each from a fixed source and a fixed kind of question:
+ *   /api/mkt/board?set=indices|commodities|currencies   a fixed list of symbols with level and day change (Yahoo Finance)
+ *   /api/mkt/movers                                     the day's gainers, losers and most active US stocks (Yahoo Finance)
+ *   /api/mkt/history?q=AAPL&range=1y                    one symbol's closes, dividends and splits (Yahoo Finance)
+ *   /api/mkt/rates                                      Fed funds and SOFR (New York Fed), the Treasury curve (US Treasury), mortgage rates (Freddie Mac)
+ * Yahoo Finance has no official public interface; these addresses are the ones its own pages use. Answers are kept for one
+ * to thirty minutes, so many visitors asking the same thing cost one lookup. Limits: the same count as /api/sec.
+ */
+const MKT_SETS = {
+  indices: [['^GSPC', 'S&P 500'], ['^DJI', 'Dow Jones'], ['^IXIC', 'Nasdaq Composite'], ['^RUT', 'Russell 2000'], ['^VIX', 'VIX volatility'], ['^GSPTSE', 'Toronto TSX'], ['^BVSP', 'Brazil Bovespa'], ['^MXX', 'Mexico IPC'],
+    ['^FTSE', 'London FTSE 100'], ['^GDAXI', 'Germany DAX'], ['^FCHI', 'France CAC 40'], ['^STOXX50E', 'Euro Stoxx 50'], ['^N225', 'Japan Nikkei 225'], ['^HSI', 'Hong Kong Hang Seng'], ['000001.SS', 'Shanghai Composite'], ['^BSESN', 'India Sensex'], ['^KS11', 'Korea KOSPI'], ['^AXJO', 'Australia ASX 200']],
+  commodities: [['CL=F', 'Crude oil, WTI'], ['BZ=F', 'Crude oil, Brent'], ['NG=F', 'Natural gas'], ['RB=F', 'Gasoline'], ['GC=F', 'Gold'], ['SI=F', 'Silver'], ['HG=F', 'Copper'], ['PL=F', 'Platinum'],
+    ['ZC=F', 'Corn'], ['ZW=F', 'Wheat'], ['ZS=F', 'Soybeans'], ['KC=F', 'Coffee'], ['SB=F', 'Sugar'], ['CT=F', 'Cotton'], ['LE=F', 'Live cattle']],
+  currencies: [['EURUSD=X', 'Euro'], ['GBPUSD=X', 'British pound'], ['USDJPY=X', 'Japanese yen'], ['USDCHF=X', 'Swiss franc'], ['USDCAD=X', 'Canadian dollar'], ['AUDUSD=X', 'Australian dollar'], ['NZDUSD=X', 'New Zealand dollar'],
+    ['USDCNY=X', 'Chinese yuan'], ['USDMXN=X', 'Mexican peso'], ['USDINR=X', 'Indian rupee'], ['USDBRL=X', 'Brazilian real'], ['USDKRW=X', 'Korean won'], ['DX-Y.NYB', 'US dollar index'], ['BTC-USD', 'Bitcoin']],
+};
+const MKT_RANGES = { '1m': ['1mo', '1d'], '3m': ['3mo', '1d'], '6m': ['6mo', '1d'], ytd: ['ytd', '1d'], '1y': ['1y', '1d'], '2y': ['2y', '1wk'], '5y': ['5y', '1wk'], '10y': ['10y', '1mo'], max: ['max', '1mo'] };
+const MKT_UA = 'Mozilla/5.0 (compatible; thecli.ai/1.0; +https://thecli.ai)';
+const mktGet = (url, ms = 12000) => fetch(url, { headers: { 'user-agent': MKT_UA, accept: 'application/json, text/csv, */*' }, signal: AbortSignal.timeout(ms) });
+const YH = 'https://query1.finance.yahoo.com';
+
+async function mktBoard(site) {
+  const set = MKT_SETS[site.searchParams.get('set') || ''];
+  if (!set) return { status: 400, body: { error: 'give set: indices, commodities or currencies.' } };
+  const r = await mktGet(YH + '/v7/finance/spark?range=1d&interval=1d&symbols=' + set.map(s => encodeURIComponent(s[0])).join(','));
+  if (!r.ok) return { status: 502, body: { error: 'the market data source did not answer. Try again in a minute.' } };
+  const by = new Map();
+  for (const it of (((await r.json()).spark || {}).result || [])) { const m = it.response && it.response[0] && it.response[0].meta; if (m) by.set(it.symbol, m); }
+  const rows = set.map(([sym, name]) => { const m = by.get(sym); return m && m.regularMarketPrice != null ? { symbol: sym, name, price: m.regularMarketPrice, prev: m.chartPreviousClose ?? m.previousClose ?? null, currency: m.currency || '', time: m.regularMarketTime || 0 } : null; }).filter(Boolean);
+  return rows.length ? { status: 200, body: { rows }, keep: 60 } : { status: 502, body: { error: 'the market data source sent nothing to read.' } };
+}
+
+async function mktMovers() {
+  const one = async id => {
+    try {
+      const r = await mktGet(YH + '/v1/finance/screener/predefined/saved?count=8&scrIds=' + id); if (!r.ok) return [];
+      const q = ((((await r.json()).finance || {}).result || [])[0] || {}).quotes || [];
+      return q.slice(0, 8).map(x => ({ symbol: String(x.symbol || '').slice(0, 12), name: String(x.shortName || x.longName || '').slice(0, 40), price: x.regularMarketPrice ?? null, pct: x.regularMarketChangePercent ?? null, volume: x.regularMarketVolume ?? null, cap: x.marketCap ?? null }));
+    } catch { return []; }
+  };
+  const [gainers, losers, active] = await Promise.all([one('day_gainers'), one('day_losers'), one('most_actives')]);
+  if (!gainers.length && !losers.length && !active.length) return { status: 502, body: { error: 'the market data source did not answer. Try again in a minute.' } };
+  return { status: 200, body: { gainers, losers, active }, keep: 120 };
+}
+
+async function mktHistory(site) {
+  const q = (site.searchParams.get('q') || '').trim().slice(0, 60), rg = MKT_RANGES[(site.searchParams.get('range') || '1y').toLowerCase()];
+  if (!q) return { status: 400, body: { error: 'give q, a symbol or a company name.' } };
+  if (!rg) return { status: 400, body: { error: 'range is one of ' + Object.keys(MKT_RANGES).join(', ') + '.' } };
+  const chart = async sym => {
+    const r = await mktGet(YH + '/v8/finance/chart/' + encodeURIComponent(sym) + '?range=' + rg[0] + '&interval=' + rg[1] + '&events=div%2Csplits');
+    if (!r.ok) return null;
+    const c = (((await r.json()).chart || {}).result || [])[0]; return c && c.meta && c.meta.regularMarketPrice != null ? c : null;
+  };
+  let c = null;
+  if (/^[\w.^=-]{1,12}$/.test(q)) c = await chart(q.toUpperCase());
+  if (!c) {
+    /* Not a symbol: the name is looked up, and the first stock, fund or index found is used. */
+    const r = await mktGet(YH + '/v1/finance/search?quotesCount=6&newsCount=0&q=' + encodeURIComponent(q));
+    const found = r.ok ? ((await r.json()).quotes || []).filter(x => x.symbol) : [];
+    /* A company's own shares come first, on a US exchange when there is one; then funds and indices; futures and the rest last. */
+    const hit = found.find(x => x.quoteType === 'EQUITY' && !/\./.test(x.symbol)) || found.find(x => x.quoteType === 'EQUITY') || found.find(x => /ETF|INDEX|MUTUALFUND/.test(x.quoteType || '')) || found.find(x => /CURRENCY|FUTURE/.test(x.quoteType || ''));
+    if (hit) c = await chart(hit.symbol);
+  }
+  if (!c) return { status: 404, body: { error: 'nothing by that symbol or name was found.' } };
+  const m = c.meta, ts = c.timestamp || [], cl = (((c.indicators || {}).quote || [])[0] || {}).close || [], ev = c.events || {};
+  const points = []; for (let i = 0; i < ts.length; i++) if (cl[i] != null) points.push([ts[i], Math.round(cl[i] * 10000) / 10000]);
+  const dividends = Object.values(ev.dividends || {}).map(d => ({ t: d.date, amount: d.amount })).sort((a, b) => a.t - b.t);
+  const splits = Object.values(ev.splits || {}).map(d => ({ t: d.date, ratio: String(d.splitRatio || (d.numerator + ':' + d.denominator)).slice(0, 12) })).sort((a, b) => a.t - b.t);
+  return { status: 200, body: { symbol: m.symbol, name: String(m.longName || m.shortName || m.symbol).slice(0, 80), currency: m.currency || '', exchange: m.fullExchangeName || m.exchangeName || '', type: m.instrumentType || '',
+    price: m.regularMarketPrice, time: m.regularMarketTime || 0, hi52: m.fiftyTwoWeekHigh ?? null, lo52: m.fiftyTwoWeekLow ?? null, range: Object.keys(MKT_RANGES).find(k => MKT_RANGES[k] === rg), points: points.slice(-600), dividends: dividends.slice(-40), splits: splits.slice(-10) }, keep: 300 };
+}
+
+async function mktRates() {
+  const out = {}, year = new Date().getUTCFullYear();
+  const csvRows = t => t.trim().split(/\r?\n/).map(l => l.split(',').map(c => c.replace(/^"|"$/g, '').trim()));
+  const fed = (async () => {
+    const r = await mktGet('https://markets.newyorkfed.org/api/rates/all/latest.json'); if (!r.ok) return;
+    for (const x of ((await r.json()).refRates || [])) {
+      if (x.type === 'EFFR') out.fed = { date: x.effectiveDate, rate: x.percentRate, from: x.targetRateFrom, to: x.targetRateTo };
+      if (x.type === 'SOFR') out.sofr = { date: x.effectiveDate, rate: x.percentRate };
+    }
+  })();
+  const curve = (async () => {
+    const get = async y => { const r = await mktGet('https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/' + y + '/all?type=daily_treasury_yield_curve&field_tdr_date_value=' + y + '&page&_format=csv', 15000); return r.ok ? csvRows(await r.text()) : []; };
+    let rows = await get(year); if (rows.length < 3) rows = rows.concat((await get(year - 1)).slice(1));
+    if (rows.length < 2) return;
+    const head = rows[0], a = rows[1], b = rows[2] || [];
+    out.curve = { date: a[0], prevDate: b[0] || '', tenors: head.slice(1).map((t, i) => ({ t, v: a[i + 1] === '' ? null : Number(a[i + 1]), prev: b[i + 1] == null || b[i + 1] === '' ? null : Number(b[i + 1]) })).filter(x => x.v != null && !/1\.5/.test(x.t)) };
+  })();
+  const mort = (async () => {
+    const r = await mktGet('https://www.freddiemac.com/pmms/docs/PMMS_history.csv', 15000); if (!r.ok) return;
+    const rows = csvRows(await r.text()).filter(x => x[1]); const a = rows[rows.length - 1], b = rows[rows.length - 2];
+    if (a && /\d/.test(a[1])) out.mortgage = { date: a[0], r30: Number(a[1]), r15: a[3] ? Number(a[3]) : null, prev30: b ? Number(b[1]) : null, prev15: b && b[3] ? Number(b[3]) : null };
+  })();
+  await Promise.all([fed, curve, mort].map(p => p.catch(() => {})));
+  if (!out.fed && !out.curve && !out.mortgage) return { status: 502, body: { error: 'the rate sources did not answer. Try again in a minute.' } };
+  return { status: 200, body: out, keep: out.fed && out.curve && out.mortgage ? 1800 : 0 };
+}
+
+async function mktApi(request, env, site, ctx) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'this address is read with GET.' }, { allow: 'GET, HEAD, OPTIONS' });
+  const what = site.pathname.slice('/api/mkt/'.length);
+  if (!['board', 'movers', 'history', 'rates'].includes(what)) return json(404, { error: 'the addresses here are /api/mkt/board, /api/mkt/movers, /api/mkt/history and /api/mkt/rates.' });
+  const keyUrl = site.origin + '/api/mkt/_c/' + what + '?a=' + encodeURIComponent((site.searchParams.get('set') || site.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60)) + '&b=' + encodeURIComponent((site.searchParams.get('range') || '').toLowerCase().slice(0, 8));
+  const cacheKey = new Request(keyUrl), cache = caches.default, type = { 'content-type': 'application/json; charset=utf-8' };
+  try { const hit = await cache.match(cacheKey); if (hit) return new Response(hit.body, { status: 200, headers: apiHeaders(type) }); } catch { /* no cache */ }
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const meter = env.LIMITER ? env.LIMITER.get(env.LIMITER.idFromName('mkt')) : null;
+  if (meter) {
+    const verdict = await meter.check(ip, SEC_PER_CONNECTION, SEC_PER_MINUTE_TOTAL, SEC_DAY, false);
+    if (verdict === 'rest') return json(503, { error: 'this service has reached its limit for today. It returns at midnight UTC.' }, { 'retry-after': '3600' });
+    if (verdict !== 'ok') return json(429, { error: verdict === 'mine' ? 'this connection has reached its limit for today.' : 'too many requests. Wait one minute.' }, { 'retry-after': verdict === 'mine' ? '3600' : '60' });
+  }
+  let r;
+  try { r = what === 'board' ? await mktBoard(site) : what === 'movers' ? await mktMovers() : what === 'history' ? await mktHistory(site) : await mktRates(); }
+  catch { return json(502, { error: 'the source did not answer in time. Try again in a minute.' }); }
   const body = JSON.stringify(r.body);
   if (r.status === 200 && r.keep) ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + r.keep } })).catch(() => {}));
   return new Response(body, { status: r.status, headers: apiHeaders(type) });
@@ -624,7 +798,7 @@ async function apiRun(request, env, site, ctx) {
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MCP_TOOLS = [
   { name: 'run_command', title: 'Run a thecli.ai command',
-    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, SEC filings as 10q, 10k, 8k and 13f, flight, wiki, movie, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
+    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, chart, indices, movers, rates, company, financials, econ, SEC filings as 10q, 10k, 8k and 13f, flight, wiki, movie, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
     inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'One command line, at most 300 characters. Example: weather london', maxLength: API_MAX_IN } }, required: ['command'], additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true } },
   { name: 'list_commands', title: 'List thecli.ai commands',
@@ -709,6 +883,7 @@ export default {
     if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);
     if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
     if (site.pathname === '/linux64' || site.pathname.startsWith('/vm64/')) return vm64(request, env, site);
+    if (site.pathname.startsWith('/api/mkt/')) { try { return await mktApi(request, env, site, ctx); } catch { return json(500, { error: 'the market data could not be gathered.' }); } }
     if (site.pathname.startsWith('/api/sec/')) { try { return await secApi(request, env, site, ctx); } catch { return json(500, { error: 'the SEC data could not be gathered.' }); } }
     if (site.pathname === '/api' || site.pathname.startsWith('/api/')) { try { return await apiRun(request, env, site, ctx); } catch { return json(500, { error: 'the command could not finish.' }); } }
     if (site.pathname === '/mcp') { try { return await mcp(request, env, site, ctx); } catch { return json(500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'the server could not finish this request.' } }); } }

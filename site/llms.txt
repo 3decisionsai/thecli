@@ -43,6 +43,12 @@
 - All readers, people and programs, are welcome to read, link to and use this site.
 - Terms of use: https://thecli.ai/terms
 
+## Finance
+
+`finance` lists these. `indices` shows world stock indices; `movers` the day's gainers, losers and most active; `chart apple 5y` a price history drawn in the terminal; `dividends coca cola` payments, yield and splits; `company nvidia` a company at a glance (what it is, where, share price, market value, revenue, profit); `financials microsoft` five fiscal years side by side; `rates` the Fed, Treasury yields and mortgage rates; `currencies` and `commodities` the day's prices; `econ japan` a country's economy in numbers.
+
+Each also answers to the code a Bloomberg terminal uses: `wei`, `mov`, `gp`, `dvd`, `des`, `fa`, `btmm`, `fxc`, `glco`, `ecst`. Sources: Yahoo Finance for prices, the SEC for company figures, the New York Fed, US Treasury and Freddie Mac for rates, the World Bank for economies.
+
 ## Company filings
 
 `10q apple` prints a company's latest quarterly report with its key figures: revenue, gross profit, operating income, net income, earnings per share, margins, operating cash, and the balance sheet, each beside the year before. `10k apple` does the same for the annual report. `8k apple` lists recent current reports and what each announced. `13f berkshire` shows a fund manager's largest holdings. `filings apple` lists recent filings, and `sec <form> <company>` finds the latest of any form.
