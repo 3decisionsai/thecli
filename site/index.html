@@ -2036,7 +2036,11 @@ C('python python3 py',GV,'Real Python, in a sandboxed box in this tab.',async(a,
   if(x.stdin!=null)return pyRun(x,{op:'run',mode:'exec',code:x.stdin});
   if(!x.tty)return usage(x);
   const st=await pyRun(x,{op:'version'});if(st)return st;x.mute('exit() or Ctrl+C leaves.');
-  for(;;){const l=await x.read('>>> ');if(l==null||/^\s*(exit|quit)(\(\))?\s*$/.test(l))break;if(!l.trim())continue;await pyRun(x,{op:'run',mode:'single',code:l});x.status=0}
+  for(;;){const l=await x.read('>>> ');if(l==null||/^\s*(exit|quit)(\(\))?\s*$/.test(l))break;if(!l.trim())continue;
+    /* A whole command typed at this prompt, such as: python -c "print(1)", is run as the code inside it. */
+    const whole=/^\s*python3?\s+-c\s+(?:"([\s\S]*)"|'([\s\S]*)'|(\S[\s\S]*))\s*$/.exec(l);if(whole){await pyRun(x,{op:'run',mode:'exec',code:(whole[1]!=null?whole[1].replace(/\\"/g,'"'):whole[2]!=null?whole[2]:whole[3])});x.status=0;continue}
+    if(/^\s*python3?\s*$/.test(l))continue;
+    await pyRun(x,{op:'run',mode:'single',code:l});x.status=0}
   x.print('left python')},{u:'python [-c "<code>"] [file]'});
 C('pip pip3',GV,'Install a Python package in this tab.',(a,x)=>pipCmd(a,x),{u:'pip install <name>'});
 
