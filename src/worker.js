@@ -675,7 +675,7 @@ const MKT_SETS = {
   commodities: [['CL=F', 'Crude oil, WTI'], ['BZ=F', 'Crude oil, Brent'], ['NG=F', 'Natural gas'], ['RB=F', 'Gasoline'], ['GC=F', 'Gold'], ['SI=F', 'Silver'], ['HG=F', 'Copper'], ['PL=F', 'Platinum'],
     ['ZC=F', 'Corn'], ['ZW=F', 'Wheat'], ['ZS=F', 'Soybeans'], ['KC=F', 'Coffee'], ['SB=F', 'Sugar'], ['CT=F', 'Cotton'], ['LE=F', 'Live cattle']],
   currencies: [['EURUSD=X', 'Euro'], ['GBPUSD=X', 'British pound'], ['USDJPY=X', 'Japanese yen'], ['USDCHF=X', 'Swiss franc'], ['USDCAD=X', 'Canadian dollar'], ['AUDUSD=X', 'Australian dollar'], ['NZDUSD=X', 'New Zealand dollar'],
-    ['USDCNY=X', 'Chinese yuan'], ['USDMXN=X', 'Mexican peso'], ['USDINR=X', 'Indian rupee'], ['USDBRL=X', 'Brazilian real'], ['USDKRW=X', 'Korean won'], ['DX-Y.NYB', 'US dollar index'], ['BTC-USD', 'Bitcoin']],
+    ['USDCNY=X', 'Chinese yuan'], ['USDMXN=X', 'Mexican peso'], ['USDINR=X', 'Indian rupee'], ['USDILS=X', 'Israeli shekel'], ['USDBRL=X', 'Brazilian real'], ['USDKRW=X', 'Korean won'], ['DX-Y.NYB', 'US dollar index'], ['BTC-USD', 'Bitcoin']],
 };
 const MKT_RANGES = { '1m': ['1mo', '1d'], '3m': ['3mo', '1d'], '6m': ['6mo', '1d'], ytd: ['ytd', '1d'], '1y': ['1y', '1d'], '2y': ['2y', '1wk'], '5y': ['5y', '1wk'], '10y': ['10y', '1mo'], max: ['max', '1mo'] };
 const MKT_UA = 'Mozilla/5.0 (compatible; thecli.ai/1.0; +https://thecli.ai)';
