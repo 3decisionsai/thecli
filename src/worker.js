@@ -378,7 +378,7 @@ const API_OK = new Set(('about help list commands man source terms cal date echo
   'awk column cut fold grep head nl rev sed sort tac tail tr uniq wc cat ' +
   'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
   'define fx iss moon movie news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
-  'brandfacts stock 10q 10k 8k 13f filings indices commodities currencies movers chart dividends rates financials company econ finance drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
+  'brandfacts stock 10q 10k 8k 13f filings indices commodities currencies movers chart dividends rates financials company econ finance insiders mortgage team nba nfl mlb nhl tesla zipcode distance directions near artist album song interactions delays country drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
 const API_MAX_IN = 300, API_MAX_OUT = 60000, API_TIMEOUT_MS = 15000, API_MAX_FETCH = 12, API_CACHE_S = 60;
 const API_DAY = { ipReq: 300, ipBytes: 1e15, siteReq: 5000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 300 };
 const API_PER_CONNECTION = 10, API_PER_MINUTE_TOTAL = 200;
@@ -413,6 +413,7 @@ function shell(request, env, site, ctx, ip, count) {
       return relay(new Request(site.origin + '/relay', { method: 'POST', headers: { origin: site.origin, 'content-type': 'application/json', 'cf-connecting-ip': ip, 'x-thecli-mode': 'hosted' }, body: init.body }), env, site, ctx);
     }
     /* The 10q and 10k commands ask this site for a filing's figures; here that is a call, not a request to itself. */
+    if (raw.startsWith('/api/sports/') || raw.startsWith('/api/ev/')) return openApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
     if (raw.startsWith('/api/mkt/')) return mktApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
     if (raw.startsWith('/api/sec/')) return secApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
     const target = checkTarget(raw, site.hostname);
@@ -481,6 +482,7 @@ const API_ABOUT = site => ({
  *   /api/sec/facts?cik=..&acc=..            the key figures tagged in one filing
  *   /api/sec/holdings?cik=..&acc=..         the positions in one 13F filing, added up by company
  *   /api/sec/history?cik=..                 the same key figures for the last six fiscal years, and the share count
+ *   /api/sec/insiders?cik=..                the latest insider trades (Form 4): who, what, how many shares, at what price
  * The SEC publishes these in pieces (a name search, a filing list of up to several megabytes, one file per tagged concept, a
  * holdings table in XML). Gathering them here means the page makes one small request for each step. Anyone may call these;
  * they return public data only. Limits: 30 requests a minute and 600 a day for one connection, 20,000 a day for everyone.
@@ -609,6 +611,38 @@ async function secHistory(cik) {
   return { status: 200, body: { cik, ends, rows, shares }, keep: answered === SEC_TAGS.length ? 86400 : 0 };
 }
 
+/* Insider trades: the company's latest Form 4 filings, each read for who traded, what they did, how many shares and at what price. */
+const SEC_F4 = { P: 'bought', S: 'sold', A: 'granted', M: 'exercised options', F: 'withheld for tax', G: 'gift', D: 'returned to company', C: 'converted', X: 'exercised options', J: 'other', W: 'inherited', I: 'plan transfer', U: 'tendered', L: 'small purchase' };
+async function secInsiders(cik) {
+  const r = await secGet('https://data.sec.gov/submissions/CIK' + cik + '.json', 12000);
+  if (!r.ok) return { status: r.status === 404 ? 404 : 502, body: { error: r.status === 404 ? 'no such company at the SEC.' : 'the SEC did not answer. Try again in a minute.' } };
+  const d = await r.json(), f = (d.filings && d.filings.recent) || {}, picks = [];
+  for (let i = 0; i < (f.form || []).length && picks.length < 14; i++) if (f.form[i] === '4') picks.push({ acc: f.accessionNumber[i], doc: String(f.primaryDocument[i] || '').split('/').pop(), filed: f.filingDate[i] });
+  const tag = (x, t) => { const m = new RegExp('<' + t + '>\\s*(?:<value>)?\\s*([^<]*?)\\s*(?:</value>)?\\s*</' + t + '>').exec(x); return m ? m[1].replace(/&amp;/g, '&').replace(/&apos;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim() : ''; };
+  const one = async p => {
+    try {
+      if (!/\.xml$/i.test(p.doc)) return null;
+      const g = await secGet('https://www.sec.gov/Archives/edgar/data/' + (+cik) + '/' + p.acc.replace(/-/g, '') + '/' + p.doc, 10000); if (!g.ok) return null;
+      const x = (await g.text()).slice(0, 400000);
+      /* Only a filing about this company's own shares: a person's Form 4 for another company is listed under their name too. */
+      if (tag(x, 'issuerCik').replace(/^0+/, '') !== String(+cik)) return null;
+      const name = tag(x, 'rptOwnerName'), role = tag(x, 'officerTitle') || (/<isDirector>\s*(true|1)/.test(x) ? 'Director' : /<isTenPercentOwner>\s*(true|1)/.test(x) ? '10% owner' : ''), sums = new Map();
+      for (const m of x.matchAll(/<nonDerivativeTransaction>([\s\S]*?)<\/nonDerivativeTransaction>/g)) {
+        const b = m[1], code = tag(b, 'transactionCode'), sh = Number(tag(b, 'transactionShares')) || 0, px = Number(tag(b, 'transactionPricePerShare')) || 0;
+        if (!code || !sh) continue;
+        const k = sums.get(code) || { code, what: SEC_F4[code] || 'other', shares: 0, value: 0, date: tag(b, 'transactionDate'), after: 0 };
+        k.shares += sh; k.value += sh * px; k.after = Number(tag(b, 'sharesOwnedFollowingTransaction')) || k.after; sums.set(code, k);
+      }
+      if (!sums.size) return null;
+      return { filed: p.filed, name: name.slice(0, 60), role: role.slice(0, 50), plan: /<aff10b5One>\s*(true|1)/.test(x), acc: p.acc, doc: p.doc, moves: [...sums.values()].map(k => ({ ...k, value: Math.round(k.value), price: k.value ? Math.round(k.value / k.shares * 100) / 100 : 0 })) };
+    } catch { return null; }
+  };
+  const out = [];
+  for (let i = 0; i < picks.length; i += 7) out.push(...await Promise.all(picks.slice(i, i + 7).map(one)));
+  const list = out.filter(Boolean);
+  return { status: 200, body: { cik, name: d.name || '', ticker: (d.tickers || [])[0] || '', filings: list, looked: picks.length }, keep: list.length || !picks.length ? 3600 : 0 };
+}
+
 async function secHoldings(cik, acc) {
   const base = 'https://www.sec.gov/Archives/edgar/data/' + Number(cik) + '/' + acc.replace(/-/g, '');
   const ir = await secGet(base + '/index.json');
@@ -636,10 +670,10 @@ async function secApi(request, env, site, ctx) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'this address is read with GET.' }, { allow: 'GET, HEAD, OPTIONS' });
   const what = site.pathname.slice('/api/sec/'.length);
-  if (!['company', 'facts', 'holdings', 'history'].includes(what)) return json(404, { error: 'the addresses here are /api/sec/company, /api/sec/facts, /api/sec/holdings and /api/sec/history.' });
+  if (!['company', 'facts', 'holdings', 'history', 'insiders'].includes(what)) return json(404, { error: 'the addresses here are /api/sec/company, /api/sec/facts, /api/sec/holdings, /api/sec/history and /api/sec/insiders.' });
   const cik = site.searchParams.get('cik') || '', acc = site.searchParams.get('acc') || '';
-  if (what === 'history' && !/^\d{10}$/.test(cik)) return json(400, { error: 'give cik (ten digits).' });
-  if (what !== 'company' && what !== 'history' && (!/^\d{10}$/.test(cik) || !/^\d{10}-\d{2}-\d{6}$/.test(acc))) return json(400, { error: 'give cik (ten digits) and acc (a filing number such as 0000320193-26-000020).' });
+  if ((what === 'history' || what === 'insiders') && !/^\d{10}$/.test(cik)) return json(400, { error: 'give cik (ten digits).' });
+  if (what !== 'company' && what !== 'history' && what !== 'insiders' && (!/^\d{10}$/.test(cik) || !/^\d{10}-\d{2}-\d{6}$/.test(acc))) return json(400, { error: 'give cik (ten digits) and acc (a filing number such as 0000320193-26-000020).' });
   const keyUrl = what === 'company'
     ? site.origin + '/api/sec/_c3/company?q=' + encodeURIComponent((site.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80)) + '&f=' + encodeURIComponent((site.searchParams.get('forms') || '').toUpperCase().slice(0, 60))
     : site.origin + '/api/sec/_c/' + what + '?cik=' + cik + '&acc=' + acc;
@@ -653,7 +687,7 @@ async function secApi(request, env, site, ctx) {
     if (verdict !== 'ok') return json(429, { error: verdict === 'mine' ? 'this connection has reached its limit for today.' : 'too many requests. Wait one minute.' }, { 'retry-after': verdict === 'mine' ? '3600' : '60' });
   }
   let r;
-  try { r = what === 'company' ? await secCompany(site) : what === 'facts' ? await secFacts(cik, acc) : what === 'history' ? await secHistory(cik) : await secHoldings(cik, acc); }
+  try { r = what === 'company' ? await secCompany(site) : what === 'facts' ? await secFacts(cik, acc) : what === 'history' ? await secHistory(cik) : what === 'insiders' ? await secInsiders(cik) : await secHoldings(cik, acc); }
   catch { return json(502, { error: 'the SEC did not answer in time. Try again in a minute.' }); }
   const body = JSON.stringify(r.body);
   if (r.status === 200 && r.keep) ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + r.keep } })).catch(() => {}));
@@ -754,6 +788,7 @@ async function mktRates() {
   const mort = (async () => {
     const r = await mktGet('https://www.freddiemac.com/pmms/docs/PMMS_history.csv', 15000); if (!r.ok) return;
     const rows = csvRows(await r.text()).filter(x => x[1]); const a = rows[rows.length - 1], b = rows[rows.length - 2];
+    if (a && /\d/.test(a[1])) out.mortgageHistory = rows.slice(-53).filter(x => /\d/.test(x[1])).map(x => [x[0], Number(x[1])]);
     if (a && /\d/.test(a[1])) out.mortgage = { date: a[0], r30: Number(a[1]), r15: a[3] ? Number(a[3]) : null, prev30: b ? Number(b[1]) : null, prev15: b && b[3] ? Number(b[3]) : null };
   })();
   await Promise.all([fed, curve, mort].map(p => p.catch(() => {})));
@@ -805,7 +840,9 @@ function ogFont(i) {
 function ogCommand(raw) {
   const line = String(raw == null ? '' : raw).replace(/[\r\n\t]+/g, ' ').trim().replace(/^(npx|npm)\s+(brandfacts|bfp)\b/i, 'brandfacts');
   if (!line || line.length > 120 || KEYLIKE.test(line) || /[\x00-\x1f\x7f]/.test(line)) return '';
-  return API_OK.has(line.split(/\s+/)[0].toLowerCase()) ? line : '';
+  const first = line.split(/\s+/)[0].toLowerCase();
+  /* A team's name alone is a command too (it is read as "team <name>"). */
+  return API_OK.has(first) || Object.values(SP_TEAMS).some(t => t.split(/[ -]/).includes(first)) || Object.prototype.hasOwnProperty.call(SP_ALIAS, first) ? line : '';
 }
 /* The answer as rows for the picture: the largest of three letter sizes that fits its columns, long sentences wrapped, the rest cut. */
 function ogRows(cmd, output) {
@@ -909,6 +946,165 @@ async function ogPage(request, env, site, ctx) {
   return new Response(request.method === 'HEAD' ? null : page.body, { status: 200, headers: h });
 }
 
+/*
+ * /api/sports/... and /api/ev/...: more of what the commands read. GET only, public data, fixed sources.
+ *   /api/sports/team?q=knicks     a team: its record and place, last games, next games, and its division or conference table
+ *   /api/sports/league?l=nba      a league: recent and coming games and every table (nba, nfl, mlb, nhl)
+ *   /api/ev/tesla?zip=10014       Tesla Superchargers nearest a US ZIP code, a place name (q=) or a point (lat=&lon=)
+ * Scores and tables come from ESPN, which has no official public interface: these are the addresses its own pages read.
+ * Charger sites come from supercharge.info, a community list. Answers are kept for minutes (scores) to a day (chargers).
+ */
+const SP_LEAGUES = { nba: 'NBA', nfl: 'NFL', mlb: 'MLB', nhl: 'NHL' };
+const SP_TEAMS = {
+  nba: 'hawks celtics nets hornets bulls cavaliers mavericks nuggets pistons warriors rockets pacers clippers lakers grizzlies heat bucks timberwolves pelicans knicks thunder magic 76ers suns trail-blazers kings spurs raptors jazz wizards',
+  nfl: 'cardinals falcons ravens bills panthers bears bengals browns cowboys broncos lions packers texans colts jaguars chiefs raiders chargers rams dolphins vikings patriots saints giants jets eagles steelers 49ers seahawks buccaneers titans commanders',
+  mlb: 'diamondbacks braves orioles red-sox cubs white-sox reds guardians rockies tigers astros royals angels dodgers marlins brewers twins mets yankees athletics phillies pirates padres giants mariners cardinals rays rangers blue-jays nationals',
+  nhl: 'ducks bruins sabres flames hurricanes blackhawks avalanche blue-jackets stars red-wings oilers panthers kings wild canadiens predators devils islanders rangers senators flyers penguins sharks kraken blues lightning maple-leafs canucks golden-knights capitals jets mammoth',
+};
+const SP_ALIAS = { cavs: 'cavaliers', mavs: 'mavericks', wolves: 'timberwolves', sixers: '76ers', blazers: 'trail blazers', pats: 'patriots', niners: '49ers', bucs: 'buccaneers', jags: 'jaguars', dbacks: 'diamondbacks', nats: 'nationals', 'a\'s': 'athletics', sox: 'red sox', jays: 'blue jays', habs: 'canadiens', canes: 'hurricanes', avs: 'avalanche', preds: 'predators', sens: 'senators', pens: 'penguins', bolts: 'lightning', leafs: 'maple leafs', knights: 'golden knights', caps: 'capitals', wings: 'red wings', jackets: 'blue jackets' };
+const spGet = async path => { const r = await fetch('https://cdn.espn.com/core/' + path, { headers: { 'user-agent': MKT_UA, accept: 'application/json' }, signal: AbortSignal.timeout(14000) }); if (!r.ok) throw new Error('source ' + r.status); return r.json(); };
+function spTables(j) {
+  const out = [], walk = (g, above) => {
+    if (!g) return;
+    if (g.standings && Array.isArray(g.standings.entries)) {
+      out.push({ name: String(g.name || above || '').slice(0, 40), teams: g.standings.entries.map(e => {
+        const st = n => { const v = (e.stats || []).find(x => x.name === n || x.type === n); return v ? String(v.displayValue == null ? '' : v.displayValue).slice(0, 12) : ''; }, t = e.team || {};
+        return { abbr: String(t.abbreviation || '').slice(0, 5), name: String(t.shortDisplayName || t.name || '').slice(0, 24), full: String(t.displayName || '').slice(0, 40), w: st('wins'), l: st('losses'), t: st('ties'), otl: st('otLosses'), pts: st('points'), pct: st('winPercent'), gb: st('gamesBehind'), streak: st('streak') };
+      }) });
+    }
+    for (const k of g.groups || []) walk(k, g.name);
+  };
+  walk(j && j.content && j.content.standings, '');
+  return out;
+}
+function spGames(j, into) {
+  const sch = (j && j.content && j.content.schedule) || {};
+  for (const day of Object.values(sch)) for (const g of (day && day.games) || []) {
+    const c = (g.competitions || [])[0]; if (!c || !g.id) continue;
+    const side = h => { const t = (c.competitors || []).find(x => x.homeAway === h) || {}; return { abbr: String((t.team || {}).abbreviation || '').slice(0, 5), name: String((t.team || {}).shortDisplayName || (t.team || {}).name || '').slice(0, 24), score: t.score == null ? '' : String(typeof t.score === 'object' ? (t.score.displayValue || '') : t.score).slice(0, 4), win: t.winner === true }; };
+    const ty = (g.status && g.status.type) || {};
+    into.set(String(g.id), { t: g.date, state: ty.state || '', detail: String(ty.shortDetail || ty.detail || ty.description || '').slice(0, 28), home: side('home'), away: side('away') });
+  }
+}
+async function spLeague(lg, site, ctx) {
+  const cache = caches.default, key = new Request(site.origin + '/api/sports/_d2/' + lg);
+  try { const hit = await cache.match(key); if (hit) return await hit.json(); } catch { /* no cache */ }
+  const games = new Map(), ymd = d => d.toISOString().slice(0, 10).replace(/-/g, ''), now = Date.now();
+  const first = await spGet(lg + '/schedule?xhr=1'); spGames(first, games);
+  let more;
+  if (lg === 'nfl') {
+    /* Football is kept by week: this week, the three before it and the one after. */
+    const p = (first.content && first.content.parameters) || {}, w = +p.week || 0, st = +p.seasontype || 2;
+    more = [w - 3, w - 2, w - 1, w + 1].filter(n => n >= 1 && n <= (st === 2 ? 18 : 5)).map(n => lg + '/schedule?xhr=1&seasontype=' + st + '&week=' + n);
+  } else more = [14, 7].map(n => lg + '/schedule?xhr=1&date=' + ymd(new Date(now - n * 864e5)));
+  const got = await Promise.all([spGet(lg + '/standings?xhr=1').catch(() => null), ...more.map(u => spGet(u).catch(() => null))]);
+  for (const j of got.slice(1)) if (j) spGames(j, games);
+  let tables = got[0] ? spTables(got[0]) : [];
+  if (!tables.length && lg === 'nhl') {
+    /* Hockey tables come from the league's own address. */
+    try {
+      const r = await fetch('https://api-web.nhle.com/v1/standings/now', { headers: { 'user-agent': MKT_UA, accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+      const by = new Map(), tx = v => String((v && v.default) || v || '');
+      for (const t of (r.ok ? (await r.json()).standings : []) || []) {
+        const k = tx(t.divisionName) + ' Division'; if (!by.has(k)) by.set(k, []);
+        by.get(k).push({ seq: +t.divisionSequence || 99, abbr: tx(t.teamAbbrev).slice(0, 5), name: tx(t.teamCommonName).slice(0, 24), full: tx(t.teamName).slice(0, 40), w: String(t.wins ?? ''), l: String(t.losses ?? ''), t: '', otl: String(t.otLosses ?? ''), pts: String(t.points ?? ''), pct: '', gb: '', streak: t.streakCode ? t.streakCode + (t.streakCount || '') : '' });
+      }
+      tables = [...by.entries()].map(([name, teams]) => ({ name, teams: teams.sort((a, b) => a.seq - b.seq).map(({ seq, ...t }) => t) }));
+    } catch { /* no tables */ }
+  }
+  const d = { league: lg, tables, games: [...games.values()].filter(g => g.t).sort((a, b) => (a.t < b.t ? -1 : 1)), at: now };
+  if (d.tables.length || d.games.length) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(d), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=180' } })).catch(() => {}));
+  return d;
+}
+function spPick(d, n) {
+  const live = d.games.filter(g => g.state === 'in'), done = d.games.filter(g => g.state === 'post'), next = d.games.filter(g => g.state === 'pre' && Date.parse(g.t) > Date.now() - 6 * 36e5);
+  return { live, recent: done.slice(-n), next: next.slice(0, n) };
+}
+async function sportsApi(what, site, ctx) {
+  if (what === 'league') {
+    const lg = (site.searchParams.get('l') || '').toLowerCase();
+    if (!SP_LEAGUES[lg]) return { status: 400, body: { error: 'give l: nba, nfl, mlb or nhl.' } };
+    const d = await spLeague(lg, site, ctx);
+    if (!d.tables.length && !d.games.length) return { status: 502, body: { error: 'the scores source did not answer. Try again in a minute.' } };
+    /* The league view: games from the last day or two and the next ones, not the whole three weeks. */
+    const now = Date.now(), near = d.games.filter(g => { const t = Date.parse(g.t); return g.state === 'in' || (t > now - (lg === 'nfl' ? 6 : 1.5) * 864e5 && t < now + (lg === 'nfl' ? 6 : 1.5) * 864e5); });
+    return { status: 200, body: { league: SP_LEAGUES[lg], games: near.slice(0, 24), tables: d.tables }, keep: 60 };
+  }
+  let q = (site.searchParams.get('q') || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!q) return { status: 400, body: { error: 'give q, a team name such as knicks.' } };
+  let only = ''; const m = /^(nba|nfl|mlb|nhl) (.+)$/.exec(q) || /^(.+) (nba|nfl|mlb|nhl)$/.exec(q); if (m) { only = SP_LEAGUES[m[1]] ? m[1] : m[2]; q = SP_LEAGUES[m[1]] ? m[2] : m[1]; }
+  const words = q.split(' '), last2 = words.slice(-2).join(' '), last1 = words[words.length - 1], found = [];
+  /* The longest reading of the name that is a team wins: "white sox" before "sox", a full nickname before a short form. */
+  for (const c of [words.length > 1 ? last2 : '', SP_ALIAS[last2], last1, SP_ALIAS[last1]].filter(Boolean)) {
+    for (const lg of Object.keys(SP_TEAMS)) { if (only && only !== lg) continue; if (SP_TEAMS[lg].split(' ').map(t => t.replace(/-/g, ' ')).includes(c)) found.push([lg, c]); }
+    if (found.length) break;
+  }
+  if (!found.length) return { status: 404, body: { error: 'no team by that name in the NBA, NFL, MLB or NHL. Use the team name, such as knicks or yankees.' } };
+  const teams = [];
+  for (const [lg, name] of found.slice(0, 2)) {
+    const d = await spLeague(lg, site, ctx);
+    let table = null, row = null;
+    for (const t of d.tables) { const r = t.teams.find(x => x.name.toLowerCase() === name || x.full.toLowerCase().endsWith(' ' + name)); if (r) { table = t; row = r; break; } }
+    if (!row) continue;
+    const is = t => t.abbr === row.abbr || t.name.toLowerCase() === row.name.toLowerCase();
+    const mine = { ...d, games: d.games.filter(g => is(g.home) || is(g.away)).map(g => ({ ...g, mine: is(g.home) ? 'home' : 'away' })) }, p = spPick(mine, 5);
+    teams.push({ league: SP_LEAGUES[lg], team: row, place: table.teams.indexOf(row) + 1, table, live: p.live, recent: p.recent, next: p.next.slice(0, 3) });
+  }
+  if (!teams.length) return { status: 502, body: { error: 'the scores source did not answer. Try again in a minute.' } };
+  return { status: 200, body: { teams }, keep: 60 };
+}
+
+async function evSites(site, ctx) {
+  const cache = caches.default, key = new Request(site.origin + '/api/ev/_d1/tesla');
+  try { const hit = await cache.match(key); if (hit) return await hit.json(); } catch { /* no cache */ }
+  const r = await fetch('https://supercharge.info/service/supercharge/allSites', { headers: { 'user-agent': MKT_UA, accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error('source ' + r.status);
+  const all = await r.json(), cut = (v, n) => String(v == null ? '' : v).slice(0, n);
+  const list = all.filter(s => (s.status === 'OPEN' || s.status === 'EXPANDING') && s.gps && s.address).map(s => [cut(s.name, 50), cut(s.address.street, 60), cut(s.address.city, 40), cut(s.address.state, 20), cut(s.address.zip, 12), cut(s.address.country, 30), +s.gps.latitude, +s.gps.longitude, +s.stallCount || 0, +s.powerKilowatt || 0, s.otherEVs ? 1 : 0, cut(s.facilityName, 40)]);
+  if (list.length > 1000) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400' } })).catch(() => {}));
+  return list;
+}
+async function evApi(site, ctx) {
+  const zip = (site.searchParams.get('zip') || '').trim(), q = (site.searchParams.get('q') || '').trim().slice(0, 60);
+  let lat = Number(site.searchParams.get('lat')), lon = Number(site.searchParams.get('lon')), place = '';
+  if (zip) {
+    if (!/^\d{5}$/.test(zip)) return { status: 400, body: { error: 'zip is five digits.' } };
+    const r = await mktGet('https://api.zippopotam.us/us/' + zip); if (!r.ok) return { status: 404, body: { error: 'no US ZIP code ' + zip + ' was found.' } };
+    const p = ((await r.json()).places || [])[0]; if (!p) return { status: 404, body: { error: 'no US ZIP code ' + zip + ' was found.' } };
+    lat = +p.latitude; lon = +p.longitude; place = p['place name'] + ', ' + p['state abbreviation'] + ' ' + zip;
+  } else if (q) {
+    const r = await mktGet('https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=' + encodeURIComponent(q)); const g = r.ok ? ((await r.json()).results || [])[0] : null;
+    if (!g) return { status: 404, body: { error: 'no place named "' + q.replace(/[<>"]/g, '') + '" was found. Use a city or a US ZIP code.' } };
+    lat = g.latitude; lon = g.longitude; place = [g.name, g.admin1, g.country_code].filter(Boolean).join(', ');
+  } else if (!site.searchParams.get('lat') || !isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { status: 400, body: { error: 'give zip, q (a place) or lat and lon.' } };
+  const list = await evSites(site, ctx), R = Math.PI / 180, cl = Math.cos(lat * R);
+  const near = list.map(s => { const dy = (s[6] - lat) * R, dx = (s[7] - lon) * R * cl; return [Math.sqrt(dx * dx + dy * dy) * 3958.8, s]; }).sort((a, b) => a[0] - b[0]).slice(0, 8)
+    .map(([mi, s]) => ({ miles: Math.round(mi * 10) / 10, name: s[0], street: s[1], city: s[2], state: s[3], zip: s[4], country: s[5], lat: s[6], lon: s[7], stalls: s[8], kw: s[9], open: !!s[10], at: s[11] }));
+  return { status: 200, body: { place, lat: Math.round(lat * 1e4) / 1e4, lon: Math.round(lon * 1e4) / 1e4, sites: near }, keep: zip || q ? 3600 : 0 };
+}
+async function openApi(request, env, site, ctx) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'this address is read with GET.' }, { allow: 'GET, HEAD, OPTIONS' });
+  const path = site.pathname, ok = ['/api/sports/team', '/api/sports/league', '/api/ev/tesla'];
+  if (!ok.includes(path)) return json(404, { error: 'the addresses here are ' + ok.join(', ') + '.' });
+  const args = ['q', 'l', 'zip', 'lat', 'lon'].map(k => (site.searchParams.get(k) || '').trim().toLowerCase().slice(0, 60)).join('|');
+  const cacheKey = new Request(site.origin + path.replace('/api/', '/api/_c2/') + '?a=' + encodeURIComponent(args)), cache = caches.default, type = { 'content-type': 'application/json; charset=utf-8' };
+  try { const hit = await cache.match(cacheKey); if (hit) return new Response(hit.body, { status: 200, headers: apiHeaders(type) }); } catch { /* no cache */ }
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const meter = env.LIMITER ? env.LIMITER.get(env.LIMITER.idFromName('open')) : null;
+  if (meter) {
+    const verdict = await meter.check(ip, SEC_PER_CONNECTION, SEC_PER_MINUTE_TOTAL, SEC_DAY, false);
+    if (verdict === 'rest') return json(503, { error: 'this service has reached its limit for today. It returns at midnight UTC.' }, { 'retry-after': '3600' });
+    if (verdict !== 'ok') return json(429, { error: verdict === 'mine' ? 'this connection has reached its limit for today.' : 'too many requests. Wait one minute.' }, { 'retry-after': verdict === 'mine' ? '3600' : '60' });
+  }
+  let r;
+  try { r = path === '/api/ev/tesla' ? await evApi(site, ctx) : await sportsApi(path.slice('/api/sports/'.length), site, ctx); }
+  catch { return json(502, { error: 'the source did not answer in time. Try again in a minute.' }); }
+  const body = JSON.stringify(r.body);
+  if (r.status === 200 && r.keep) ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + r.keep } })).catch(() => {}));
+  return new Response(body, { status: r.status, headers: apiHeaders(type) });
+}
+
 async function apiRun(request, env, site, ctx) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
   if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'this address is read with GET.' }, { allow: 'GET, HEAD, OPTIONS' });
@@ -924,7 +1120,7 @@ async function apiRun(request, env, site, ctx) {
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MCP_TOOLS = [
   { name: 'run_command', title: 'Run a thecli.ai command',
-    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, chart, indices, movers, rates, company, financials, econ, SEC filings as 10q, 10k, 8k and 13f, flight, wiki, movie, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
+    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, chart, indices, movers, rates, mortgage, company, financials, insiders, econ, team scores such as knicks, nba, nfl, directions, near, tesla charging, artist, album, song, interactions, delays, country, SEC filings as 10q, 10k, 8k and 13f, flight, wiki, movie, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
     inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'One command line, at most 300 characters. Example: weather london', maxLength: API_MAX_IN } }, required: ['command'], additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true } },
   { name: 'list_commands', title: 'List thecli.ai commands',
@@ -1009,6 +1205,7 @@ export default {
     if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);
     if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
     if (site.pathname === '/linux64' || site.pathname.startsWith('/vm64/')) return vm64(request, env, site);
+    if (site.pathname.startsWith('/api/sports/') || site.pathname.startsWith('/api/ev/')) { try { return await openApi(request, env, site, ctx); } catch { return json(500, { error: 'the data could not be gathered.' }); } }
     if (site.pathname.startsWith('/api/mkt/')) { try { return await mktApi(request, env, site, ctx); } catch { return json(500, { error: 'the market data could not be gathered.' }); } }
     if (site.pathname.startsWith('/api/sec/')) { try { return await secApi(request, env, site, ctx); } catch { return json(500, { error: 'the SEC data could not be gathered.' }); } }
     if (site.pathname === '/api' || site.pathname.startsWith('/api/')) { try { return await apiRun(request, env, site, ctx); } catch { return json(500, { error: 'the command could not finish.' }); } }

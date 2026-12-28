@@ -49,6 +49,16 @@
 
 Each also answers to the code a Bloomberg terminal uses: `wei`, `mov`, `gp`, `dvd`, `des`, `fa`, `btmm`, `fxc`, `glco`, `ecst`. Sources: Yahoo Finance for prices, the SEC for company figures, the New York Fed, US Treasury and Freddie Mac for rates, the World Bank for economies.
 
+## Sports, maps, music and more
+
+- Sports: a team's name alone (`knicks`, `red sox`) or `team knicks` gives its record, place, last games, next games and table. `nba`, `nfl`, `mlb` and `nhl` give scores and standings.
+- Maps: `directions soho nyc to jfk airport` (drive distance, time and turns), `distance nyc to cabo`, `near coffee 10014`, `zipcode 10014`, and `tesla charging 10014` (or a city, or no place to use your location) for the nearest Superchargers.
+- Money: `insiders apple` reads the company's latest insider filings (who bought or sold, shares and price); `mortgage 800000 down 20%` gives a monthly payment at this week's average rate; `rates history` charts a year of mortgage and Treasury rates.
+- Music: `artist radiohead`, `album ok computer`, `song creep radiohead`.
+- Health and travel: `interactions advil warfarin` quotes what each medicine's official label says about the other; `delays jfk` shows FAA delays; `country japan` gives capital, money, language, plugs and driving side.
+
+Sources: ESPN and the NHL (scores), supercharge.info (chargers), OpenStreetMap and OSRM (places and routes), SEC EDGAR (insiders), Freddie Mac (mortgage rates), Deezer (music), openFDA (labels), the FAA (delays), Wikidata (countries).
+
 ## Company filings
 
 `10q apple` prints a company's latest quarterly report with its key figures: revenue, gross profit, operating income, net income, earnings per share, margins, operating cash, and the balance sheet, each beside the year before. `10k apple` does the same for the annual report. `8k apple` lists recent current reports and what each announced. `13f berkshire` shows a fund manager's largest holdings. `filings apple` lists recent filings, and `sec <form> <company>` finds the latest of any form.

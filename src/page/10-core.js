@@ -138,6 +138,7 @@ async function runCmd(argv,x){
   if(!x.nomach){const ma=machAlias(name);if(ma){x.nomach=true;return runCmd([...ma.split(' '),...argv.slice(1)],x)}}
   if(S.alias[name]&&!x.noalias){x.noalias=true;return runCmd([...S.alias[name].split(/\s+/).filter(Boolean),...argv.slice(1)],x)}
   const c=Object.prototype.hasOwnProperty.call(CM,name)?CM[name]:null;
+  if(!c&&!x.noteam&&CM.team&&typeof sportsIsTeam==='function'&&sportsIsTeam(argv)){x.noteam=true;return runCmd(['team',...argv],x)}
   if(!c){x.err('cli: command not found: '+name);return 127}
   if(HOSTED&&(c.group==='device and sensors'||HOFF.has(c.name))){x.err(name+': this is off in '+MODE+' mode. It works on '+SITE+'.');return 126}
   x.name=name;x.status=0;
