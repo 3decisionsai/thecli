@@ -1,6 +1,6 @@
 # Contributing to thecli.ai
 
-Thank you for helping. The site is one HTML file, `site/index.html`, with inline CSS and inline JavaScript and no framework. That file is joined from the sources in `src/page/` (one head file and the script in parts, in file-name order). Edit a source file, run `sh scripts/build.sh`, and commit both the source and the rebuilt `site/index.html`.
+Thank you for helping. The site is one HTML file, `site/index.html`, with inline CSS and inline JavaScript and no framework. That file is joined from the sources in `src/page/` (one head file and the script in parts, in file-name order). Edit a source file, run `sh scripts/build.sh`, and commit the source along with the rebuilt `site/index.html` and `src/cli-server.js`.
 
 A change is ready to merge when it follows the three sets of rules below.
 
@@ -73,11 +73,12 @@ A change is ready to merge when it follows the three sets of rules below.
 4. Regenerate `site/cli.md` by running the hidden `_md` command and pasting its output, or add your line by hand.
 5. Open a pull request that says what the command does and which data source it uses.
 
-## Package tests
+## Command and package tests
 
 Use Node 24. Run the following from the repository root.
 
 ```sh
+npm ci --ignore-scripts
 cd tests
 npm ci --ignore-scripts
 npx playwright install --only-shell chromium
@@ -85,6 +86,10 @@ npm test
 ```
 
 If Chrome is already installed, you can skip the browser download and run `BROWSER_CHANNEL=chrome npm test`. Run `npm run unit` for the offline checks or `npm test -- --grep requests` for the requests regression.
+
+Run `npm run audit` in `tests/` for just the command checks. The root install supplies RE2JS to the local Worker. The page itself still runs without an install.
+
+The audit compares the command cases with the visible rows in `help`. Add a case to `tests/commands.spec.mjs` when you add a command. Check the output, status, and a failure or boundary case. For interactive views, exercise the controls and return to the prompt. External lookups and devices use synthetic inputs in `tests/command-fixtures.mjs`. The sandboxes run real Linux, Node and Python. The Node box can fetch its compiler. The regression suite also checks the local HTTP API and MCP and runs shell pipelines at both target widths in both themes.
 
 Playwright starts the local Worker and opens a fresh terminal for every package. Each case checks the install exit status and uses the package in the same tab. The four declaration-only npm packages have their type declarations checked. The suite also interrupts a dependency download, retries in place and makes a real HTTPS request with `requests`.
 

@@ -115,7 +115,7 @@ python -c "import requests; print(requests.get('https://pypi.org/pypi/requests/j
 
 ### Saving
 
-`linux save` keeps the machine that is on, small or full, in the browser's own storage; `linux save <name>` keeps a named copy. `linux saves` lists them, `linux load <name>` opens one and `linux forget [name]` deletes one. `linux` and `linux full` open the copy named `main` when there is one. `linux autosave on` saves when you type `exit` or `linux off`. Nothing is sent to a server.
+`linux save` keeps the machine that is on, small or full, in the browser's own storage; `linux save <name>` keeps a named copy. `linux saves` lists them, `linux load <name>` opens one and `linux forget [name]` deletes one. `linux` and `linux full` open the copy named `main` when there is one. `linux autosave on` saves when you type `exit` or `linux off`. If saving fails, Linux stays open. Free some browser storage or wait for running commands to finish, then retry `linux save`. Nothing is sent to a server.
 
 ### The big machine
 
@@ -216,10 +216,10 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 ### text filters
 
-- `grep [-i -v -n -c -o] <pattern> [file]  (or after a pipe)` - Keep lines that match.
+- `grep [-i -v -n -c -o] [-m N] <pattern> [file]  (or after a pipe)` - Keep lines that match.
 - `head [-n N] [file]` - First lines.
 - `tail [-n N] [file]` - Last lines.
-- `wc [-l -w -c] [file]` - Count lines, words, characters.
+- `wc [-l -w -c -m] [file]` - Count lines, words, bytes or characters.
 - `sort [-r -n -u -k N] [file]` - Sort lines.
 - `uniq [-c -d -u] [file]` - Drop repeated neighbor lines.
 - `cut -d <sep> -f <list>  or  cut -c <list>` - Pick columns or characters.
@@ -323,7 +323,7 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 - `qr [--save] <text>` - Draw a scannable code. "qr --save" makes an image.
 - `command | copy` - Put piped output on the clipboard.
 - `python [-c "<code>"] [file]` - Real Python, in a sandboxed box in this tab.
-- `pip install <name>` - Install a Python package in this tab.
+- `pip install <name> [name ...]` - Install a Python package in this tab.
 
 ### time
 
@@ -433,6 +433,7 @@ python3 -m http.server 8080
 To run the page together with the relay Worker:
 
 ```sh
+npm ci --ignore-scripts
 npx wrangler@4 dev
 ```
 
@@ -454,6 +455,7 @@ From your own computer:
 ```sh
 export CLOUDFLARE_API_TOKEN=...   # keep it in your shell, never in a file in the repository
 export CLOUDFLARE_ACCOUNT_ID=...
+npm ci --ignore-scripts
 npx wrangler@4 deploy --env preview      # a preview address
 npx wrangler@4 deploy --env production   # the live site
 ```
@@ -559,6 +561,8 @@ An agent that cannot run a page can still run commands that read public informat
 - `https://thecli.ai/api/run?cmd=weather+london` returns JSON: `{command, output, status, ms, cached, truncated}`. Add `&format=text` for plain text.
 - `https://thecli.ai/api` lists the commands offered and the limits.
 - `https://thecli.ai/mcp` is a Model Context Protocol server (streamable HTTP, no sign-in) with two tools: `run_command` and `list_commands`.
+
+The API and MCP use [RE2JS](https://github.com/le0pard/re2js) for `regex`. Use the browser terminal for JavaScript patterns with lookaround or backreferences. Both versions show up to 100 matches in the first 20,000 characters.
 
 Offered there: weather, dig, host, nslookup, ip, mail, propagation, stock, flight, holidays, advisory, alerts, drug, recalls, trials, pubmed, brandfacts, wiki, movie, define, news, fx, iss, quakes, moon, sun, pkg, tldr, x, and the text tools (jq, base64, grep, sed, awk, sort, head, tail, wc, calc, cron, epoch and more). Pipes work.
 

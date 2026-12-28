@@ -3,6 +3,10 @@ name: Package compatibility
 on:
   pull_request:
     paths:
+      - package.json
+      - package-lock.json
+      - src/cli-server.js
+      - site/vm/**
       - site/index.html
       - src/page/**
       - scripts/build.sh
@@ -33,6 +37,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: .
       - run: npm ci --ignore-scripts
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test -- --reporter=list

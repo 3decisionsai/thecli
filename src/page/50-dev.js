@@ -58,9 +58,16 @@ C('epoch',GV,'Convert between a timestamp and a date.',(a,x)=>{const t=a.join(' 
   if(!t)return show(new Date());if(/^-?\d+(\.\d+)?$/.test(t)){const n=parseFloat(t),d=new Date(Math.abs(n)>1e11?n:n*1000);if(isNaN(d))return x.err('epoch: that number is outside the date range');x.mute(Math.abs(n)>1e11?'read as milliseconds':'read as seconds');return show(d)}
   const d=new Date(t);if(isNaN(d))return x.err('epoch: "'+cut(t,40)+'" is not a date. Example: epoch 2027-01-01T00:00:00Z');show(d)},{u:'epoch [timestamp or date]'});
 C('regex',GV,'Show each match and group.',async(a,x)=>{let {f,r}=opts(a);if(r.length<1)return usage(x);let p=r[0],fl='';const m=/^\/(.*)\/([a-z]*)$/s.exec(p);if(m){p=m[1];fl=m[2]}if(f.i)fl+='i';fl=[...new Set(fl.replace(/[^imsu]/g,''))].join('');
-  const text=r.length>1?r.slice(1).join(' '):x.stdin;if(text==null)return usage(x);try{new RegExp(p,fl)}catch(e){return x.err('regex: '+e.message)}
-  const res=await sandbox('const re=new RegExp('+JSON.stringify(p)+',"g'+fl+'"),t='+JSON.stringify(text.slice(0,20000))+',o=[];let m;while((m=re.exec(t))&&o.length<100){o.push({i:m.index,m:m[0],g:m.slice(1),n:m.groups||null});if(m[0]==="")re.lastIndex++}return JSON.stringify(o)',2000,x.signal);
-  if(res.err)return x.err('regex: '+res.err);const o=JSON.parse(res.val);x.req('/'+p+'/g'+fl);if(!o.length){x.print('no match');return 1}
+  const text=r.length>1?r.slice(1).join(' '):x.stdin;if(text==null)return usage(x);
+  const input=text.slice(0,20000);let re,o;
+  try{re=new RegExp(p,fl)}catch(e){return x.err('regex: '+e.message)}
+  if(serverRegex){
+    try{o=serverRegex(re,input)}catch(e){return x.err('regex: this server uses RE2. Try this pattern in the browser terminal.')}
+  }else{
+    const res=await sandbox('const re=new RegExp('+JSON.stringify(p)+',"g'+fl+'"),o=[];for(const m of '+JSON.stringify(input)+'.matchAll(re)){o.push({i:m.index,m:m[0],g:m.slice(1),n:m.groups||null});if(o.length===100)break}return JSON.stringify(o)',2000,x.signal);
+    if(res.err)return x.err('regex: '+res.err);o=JSON.parse(res.val)
+  }
+  x.req('/'+p+'/g'+fl);if(!o.length){x.print('no match');return 1}
   o.forEach((k,i)=>{x.print('match '+(i+1)+' at '+k.i+': '+JSON.stringify(k.m),'h');k.g.forEach((g,j)=>x.print('  group '+(j+1)+': '+(g==null?'(empty)':JSON.stringify(g))));if(k.n)for(const n of Object.keys(k.n))x.print('  '+n+': '+JSON.stringify(k.n[n]))});x.print(o.length+' match'+(o.length===1?'':'es'))},{u:'regex "<pattern>" "<text>"'});
 function diffLines(A,B){const n=A.length,m=B.length,L=Array.from({length:n+1},()=>new Uint16Array(m+1));for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
   const o=[];let i=0,j=0;while(i<n&&j<m){if(A[i]===B[j]){o.push('  '+A[i]);i++;j++}else if(L[i+1][j]>=L[i][j+1])o.push('- '+A[i++]);else o.push('+ '+B[j++])}while(i<n)o.push('- '+A[i++]);while(j<m)o.push('+ '+B[j++]);return o}

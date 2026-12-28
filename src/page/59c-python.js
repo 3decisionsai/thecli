@@ -21,7 +21,7 @@ async function pyRun(x,msg,ms){let st=null;if(x.tty){st=el('div','o m','');x.blk
 const PIPRE=/^[A-Za-z0-9][A-Za-z0-9._-]*(\[[\w,-]+\])?((==|>=|<=|~=)[\w.*]+)?$/;
 async function pipCmd(a,x){const sub=(a[0]||'').toLowerCase(),names=a.slice(1).filter(t=>!t.startsWith('-'));
   if(sub==='install'){if(!names.length)return x.err('usage: pip install <name>');const bad=names.find(n=>!PIPRE.test(n));if(bad)return x.err('pip: "'+cut(bad,40)+'" is not a package name.');
-    const st=await pyRun(x,{op:'pip',names:names.slice(0,5)},120000);
+    const st=await pyRun(x,{op:'pip',names},120000);
     if(st)x.mute('Packages with native code need a browser build.');x.src('Pyodide and PyPI');return st}
   if(sub==='list'||sub==='freeze')return pyRun(x,{op:'run',mode:'exec',code:'import micropip\nprint(micropip.list())'},60000).catch(e=>{throw e});
   x.print('pip here: pip install <name>. Install pure Python packages and browser builds in this tab.');return sub?1:0}
@@ -40,4 +40,4 @@ C('python python3 py',GV,'Real Python, in a sandboxed box in this tab.',async(a,
     if(/^\s*python3?\s*$/.test(l))continue;
     await pyRun(x,{op:'run',mode:'single',code:l});x.status=0}
   x.print('left python')},{u:'python [-c "<code>"] [file]'});
-C('pip pip3',GV,'Install a Python package in this tab.',(a,x)=>pipCmd(a,x),{u:'pip install <name>'});
+C('pip pip3',GV,'Install a Python package in this tab.',(a,x)=>pipCmd(a,x),{u:'pip install <name> [name ...]'});

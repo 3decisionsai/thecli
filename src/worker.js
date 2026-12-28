@@ -15,6 +15,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { load } from './cli-server.js';
 import { OG_CHARS, OG_FONTS } from './og-font.js';
+import { RE2JS } from 're2js';
 
 /* Limiter: one in-memory counter. Nothing is written to storage. */
 export class Limiter extends DurableObject {
@@ -404,6 +405,18 @@ function blank() {
   return p;
 }
 
+// There is no browser Worker here to terminate a backtracking match.
+// Use RE2 only on the server. The page keeps its isolated JavaScript matcher.
+function serverRegex(pattern, text) {
+  const re = RE2JS.compile(RE2JS.translateRegExp(pattern));
+  const matches = [];
+  for (const m of re.matchAll(text)) {
+    matches.push({ i: m.index, m: m[0], g: m.slice(1), n: m.groups });
+    if (matches.length === 100) break;
+  }
+  return matches;
+}
+
 function shell(request, env, site, ctx, ip, count) {
   /* Every web request a command makes passes here: public https names only, a fixed number of them, and the relay's own rules for the rest. */
   const reach = async (input, init = {}) => {
@@ -426,7 +439,7 @@ function shell(request, env, site, ctx, ip, count) {
   };
   const page = blank();
   const sh = load(page, page, { language: 'en-US', userAgent: 'thecli.ai' }, { pathname: '/agent', search: '', protocol: 'https:', origin: site.origin, href: site.origin + '/agent', hostname: site.hostname, host: site.host },
-    { replaceState() {} }, () => 0, () => {}, { width: 0, height: 0 }, () => ({ matches: false, addEventListener() {} }), () => ({}), reach, undefined, undefined);
+    { replaceState() {} }, () => 0, () => {}, { width: 0, height: 0 }, () => ({ matches: false, addEventListener() {} }), () => ({}), reach, undefined, undefined, serverRegex);
   for (const k of Object.keys(sh.CM)) if (!API_OK.has(sh.CM[k].name)) delete sh.CM[k];
   return sh;
 }

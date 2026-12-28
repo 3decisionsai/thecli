@@ -45,11 +45,11 @@ C('source','start','Repository link and license.',(a,x)=>{x.link(REPO,REPO);x.pr
 C('theme','start','Switch between dark and light.',(a,x)=>{const t=a[0]||(theme()==='dark'?'light':'dark');if(!['dark','light'].includes(t))return usage(x);setTheme(t);x.print('theme: '+t)},{u:'theme [dark|light]'});
 C('clear cls','start','Clear the screen.',()=>{setTimeout(clearScreen,0)});
 C('echo',G1,'Print text.',(a,x)=>{let n=false,e=false;while(a[0]==='-n'||a[0]==='-e'||a[0]==='-ne'||a[0]==='-en'){if(a[0].includes('n'))n=true;if(a[0].includes('e'))e=true;a=a.slice(1)}
-  let s=a.join(' ');if(e)s=s.replace(/\\n/g,'\n').replace(/\\t/g,'\t').replace(/\\\\/g,'\\');x.print(s)},{u:'echo <text>'});
+  let s=a.join(' ');if(e)s=s.replace(/\\n/g,'\n').replace(/\\t/g,'\t').replace(/\\\\/g,'\\');x.newline=!n;x.print(s)},{u:'echo <text>'});
 C('printf',G1,'Print formatted text.',(a,x)=>{if(!a.length)return usage(x);let i=1;const f=a[0].replace(/\\n/g,'\n').replace(/\\t/g,'\t');
   const one=()=>f.replace(/%(-?\d*)(?:\.(\d+))?([sdfxo%c])/g,(m,w,p,t)=>{if(t==='%')return '%';const v=a[i++]??'';let s=t==='d'?String(parseInt(v)||0):t==='f'?(parseFloat(v)||0).toFixed(p==null?6:+p):t==='x'?(parseInt(v)||0).toString(16):t==='o'?(parseInt(v)||0).toString(8):t==='c'?String(v)[0]||'':String(v);
     if(w){const n=Math.abs(+w);s=w.startsWith('-')?s.padEnd(n):s.padStart(n,w.startsWith('0')&&t!=='s'?'0':' ')}return s});
-  let o=one(),g=0;while(i<a.length&&i>1&&g++<200){const b=i;o+=one();if(i===b)break}x.print(o.replace(/\n$/,''))},{u:'printf <format> [values]'});
+  let o=one(),g=0;while(i<a.length&&i>1&&g++<200){const b=i;o+=one();if(i===b)break}x.newline=o.endsWith('\n');x.print(o.replace(/\n$/,''))},{u:'printf <format> [values]'});
 function strftime(f,d,utc){const g=k=>utc?d['getUTC'+k]():d['get'+k](),p=(n,w=2)=>String(n).padStart(w,'0');
   const loc=o=>d.toLocaleString('en-US',Object.assign(utc?{timeZone:'UTC'}:{},o));
   const tz=utc?'UTC':(/\(([^)]+)\)/.exec(String(d))||[])[1]?.split(' ').map(w=>w[0]).join('')||'';
@@ -99,7 +99,7 @@ C('ls dir',G4,'List a folder.',(a,x)=>{const {f,r}=opts(a);const targets=r.lengt
       for(let i=0;i<names.length;i+=per)x.print(names.slice(i,i+per).map(s=>pad(s,w)).join('').trimEnd())}});
   return st},{u:'ls [-la] [path]'});
 C('cd',G4,'Change folder.',(a,x)=>{const p=norm(a[0]==='-'?(S.env.OLDPWD||S.env.PWD):(a[0]||S.env.HOME)),n=node(p);if(n===undefined)return x.err('cd: '+a[0]+': no such folder');if(!isDir(n))return x.err('cd: '+a[0]+': is a file');S.env.OLDPWD=S.env.PWD;S.env.PWD=p},{u:'cd [folder]'});
-C('cat',G4,'Print a file.',(a,x)=>{const {f,r}=opts(a);const t=readIn(x,r);if(t==null)return 1;x.print(f.n?t.split('\n').map((l,i)=>lpad(i+1,6)+'  '+l).join('\n'):t)},{u:'cat <file>'});
+C('cat',G4,'Print a file.',(a,x)=>{const {f,r}=opts(a);const t=readIn(x,r);if(t==null)return 1;if(!r.length&&!f.n)x.newline=x.stdinNewline;x.print(f.n?t.split('\n').map((l,i)=>lpad(i+1,6)+'  '+l).join('\n'):t)},{u:'cat <file>'});
 C('less more',G4,'Read a file from the top.',(a,x)=>{const t=readIn(x,opts(a).r);if(t==null)return 1;x.print(t)},{u:'less <file>'});
 function walk(p,n,fn,depth=0){fn(p,n,depth);if(isDir(n))for(const k of Object.keys(n).sort())walk((p==='/'?'':p)+'/'+k,n[k],fn,depth+1)}
 C('find',G4,'Search for files by name.',(a,x)=>{let start='.',pat=null,type=null;for(let i=0;i<a.length;i++){if(a[i]==='-name'||a[i]==='-iname')pat=a[++i];else if(a[i]==='-type')type=a[++i];else if(!a[i].startsWith('-'))start=a[i]}
@@ -122,13 +122,40 @@ C('df',G4,'Storage summary.',async(a,x)=>{const total=fsize(FS);x.print(pad('Fil
 
 /* ---------- text filters ---------- */
 const rx=(p,fl)=>{try{return new RegExp(p,fl)}catch(e){return new RegExp(p.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),fl)}};
-C('grep egrep',G2,'Keep lines that match.',(a,x)=>{const {f,r}=opts(a,'e m');const p=f.e||r.shift();if(p==null)return usage(x);const t=readIn(x,r);if(t==null)return 1;
-  const re=rx(p,f.i?'i':'');let o=[],n=0;t.split('\n').forEach((l,i)=>{if(re.test(l)!==!!f.v){n++;if(f.o&&!f.v){const m=l.match(rx(p,f.i?'gi':'g'));if(m)o.push(...m)}else o.push((f.n?(i+1)+':':'')+l)}});
-  if(f.m)o=o.slice(0,+f.m);x.print(f.c?String(n):o.join('\n'));return n?0:1},{u:'grep [-i -v -n -c -o] <pattern> [file]  (or after a pipe)'});
+C('grep egrep',G2,'Keep lines that match.',(a,x)=>{
+  const {f,r}=opts(a,'e m'),p=f.e??r.shift();
+  if('m' in f&&!/^\d+$/.test(f.m))return x.err('grep: -m needs a non-negative integer.');
+  if(p==null)return usage(x);
+  const t=readIn(x,r);if(t==null)return 1;
+  const re=rx(p,f.i?'i':''),only=f.o&&!f.v?rx(p,f.i?'gi':'g'):null;
+  const limit=f.m==null?Infinity:Number(f.m),o=[];let n=0,i=0;
+  const lines=t===''&&!r.length&&!x.stdinNewline?[]:t.split('\n');
+  for(const line of lines){
+    if(n>=limit)break;
+    i++;
+    if(re.test(line)===!!f.v)continue;
+    n++;
+    if(f.c)continue;
+    const prefix=f.n?i+':':'';
+    if(only){for(const match of line.match(only)||[])if(match)o.push(prefix+match)}
+    else o.push(prefix+line)
+  }
+  x.newline=!!f.c||o.length>0;
+  x.print(f.c?String(n):o.join('\n'));return n?0:1
+},{u:'grep [-i -v -n -c -o] [-m N] <pattern> [file]  (or after a pipe)'});
 C('head',G2,'First lines.',(a,x)=>{const {f,r}=opts(a,'n c');const t=readIn(x,r);if(t==null)return 1;if(f.c)return x.print(t.slice(0,+f.c));const n=f.n!=null?+f.n:f.num??10;x.print(t.split('\n').slice(0,n).join('\n'))},{u:'head [-n N] [file]'});
 C('tail',G2,'Last lines.',(a,x)=>{const {f,r}=opts(a,'n c');const t=readIn(x,r);if(t==null)return 1;const l=t.split('\n');const n=f.n!=null?String(f.n):String(f.num??10);x.print((n.startsWith('+')?l.slice(+n-1):l.slice(-(+n)||l.length)).join('\n'))},{u:'tail [-n N] [file]'});
-C('wc',G2,'Count lines, words, characters.',(a,x)=>{const {f,r}=opts(a);const t=readIn(x,r);if(t==null)return 1;const L=t===''?0:t.split('\n').length,w=(t.match(/\S+/g)||[]).length,c=new TextEncoder().encode(t).length+(t===''?0:1);
-  const o=[];if(f.l)o.push(L);if(f.w)o.push(w);if(f.c||f.m)o.push(c);if(!o.length)o.push(L,w,c);x.print(o.length===1?String(o[0]):o.map(v=>lpad(v,7)).join(' ')+(r.length?' '+r.join(' '):''))},{u:'wc [-l -w -c] [file]'});
+C('wc',G2,'Count lines, words, bytes or characters.',(a,x)=>{
+  const {f,r}=opts(a),t=readIn(x,r);if(t==null)return 1;
+  // The shell strips a final newline from displayed output. echo -n and printf may omit it.
+  const nl=Number(r.length?node(r[r.length-1]).endsWith('\n'):x.stdinNewline);
+  const o=[],all=!(f.l||f.w||f.m||f.c);
+  if(all||f.l)o.push(t.split('\n').length-1+nl);
+  if(all||f.w)o.push((t.match(/\S+/g)||[]).length);
+  if(f.m){let chars=nl;for(const _ of t)chars++;o.push(chars)}
+  if(all||f.c)o.push(new TextEncoder().encode(t).length+nl);
+  x.print(o.length===1?String(o[0]):o.map(v=>lpad(v,7)).join(' ')+(r.length?' '+r.join(' '):''))
+},{u:'wc [-l -w -c -m] [file]'});
 C('sort',G2,'Sort lines.',(a,x)=>{const {f,r}=opts(a,'k t');const t=readIn(x,r);if(t==null)return 1;let l=t.split('\n');const k=f.k?parseInt(f.k)-1:null,sep=f.t||/\s+/,key=s=>k==null?s:(s.split(sep)[k]??'');
   l.sort((p,q)=>{p=key(p);q=key(q);if(f.n)return (parseFloat(p)||0)-(parseFloat(q)||0);if(f.f){p=p.toLowerCase();q=q.toLowerCase()}return p<q?-1:p>q?1:0});if(f.r)l.reverse();if(f.u)l=[...new Set(l)];x.print(l.join('\n'))},{u:'sort [-r -n -u -k N] [file]'});
 C('uniq',G2,'Drop repeated neighbor lines.',(a,x)=>{const {f,r}=opts(a);const t=readIn(x,r);if(t==null)return 1;const o=[];for(const l of t.split('\n')){const p=o[o.length-1];if(p&&p[0]===l)p[1]++;else o.push([l,1])}
@@ -156,7 +183,7 @@ C('nl',G2,'Number the lines.',(a,x)=>{const t=readIn(x,opts(a).r);if(t==null)ret
 C('fold',G2,'Wrap lines at a width.',(a,x)=>{const {f,r}=opts(a,'w');const t=readIn(x,r);if(t==null)return 1;const w=clamp(+(f.w||f.num||80)||80,1,500);x.print(t.split('\n').map(l=>l.match(new RegExp('.{1,'+w+'}','g'))?.join('\n')??'').join('\n'))},{u:'fold [-w N] [file]'});
 function table(rows,gap=2){const w=[];rows.forEach(r=>r.forEach((c,i)=>w[i]=Math.max(w[i]||0,String(c).length)));return rows.map(r=>r.map((c,i)=>i===r.length-1?c:pad(c,w[i]+gap)).join('').trimEnd()).join('\n')}
 C('column',G2,'Line up columns.',(a,x)=>{const {f,r}=opts(a,'s');const t=readIn(x,r);if(t==null)return 1;const sep=f.s||/\s+/;x.print(table(t.split('\n').filter(l=>l.trim()).map(l=>(f.s?l:l.trim()).split(sep))))},{u:'column -t [-s sep] [file]'});
-C('tee',G2,'Pass text through to the screen.',(a,x)=>{if(x.stdin==null)return usage(x);x.print(x.stdin)},{u:'text | tee'});
+C('tee',G2,'Pass text through to the screen.',(a,x)=>{if(x.stdin==null)return usage(x);x.newline=x.stdinNewline;x.print(x.stdin)},{u:'text | tee'});
 
 /* ---------- data tools ---------- */
 function jqEval(expr,input){

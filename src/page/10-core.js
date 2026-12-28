@@ -1,4 +1,4 @@
-(()=>{'use strict';
+((serverRegex)=>{'use strict';
 /* thecli.ai - one page. Every command runs in this browser tab; Linux, Node and Python run in sandboxed frames. */
 const D=document,W=window,$=s=>D.querySelector(s);
 let out=$('#out');
@@ -126,10 +126,10 @@ async function runLine(line,blk,signal,tty,depth=0){
     if(!s.p.some(w=>w.length))continue;
     if(signal.aborted)throw new Int();
     if(s.redir){const x=mkctx(tty,null,blk,signal);x.err(RO);S.status=1;texts.push(RO);continue}
-    let stdin=null;
-    for(let i=0;i<s.p.length;i++){const last=i===s.p.length-1,x=mkctx(tty&&last,stdin,blk,signal);x.depth=depth;x.piped=!last;
+    let stdin=null,newline=false;
+    for(let i=0;i<s.p.length;i++){const last=i===s.p.length-1,x=mkctx(tty&&last,stdin,blk,signal);x.depth=depth;x.piped=!last;x.stdinNewline=newline;
       const argv=[];for(const w of s.p[i])argv.push(await word(w,x));
-      S.status=await runCmd(argv,x);stdin=x.buf.join('\n');if(last)texts.push(stdin)}}
+      S.status=await runCmd(argv,x);stdin=x.buf.join('\n');newline=x.newline??(stdin!=='');if(last)texts.push(stdin)}}
   return texts.filter(t=>t!=='').join('\n')}
 async function runCmd(argv,x){
   if(!argv.length)return 0;
@@ -315,7 +315,13 @@ function opts(a,valued=''){const V=valued.split(' ').filter(Boolean),f={},r=[];
     if((m=/^--([\w-]+)=(.*)$/.exec(t)))f[m[1]]=m[2];
     else if((m=/^--([\w-]+)$/.exec(t))){if(V.includes(m[1])&&i+1<a.length)f[m[1]]=a[++i];else f[m[1]]=true}
     else if(/^-\d+$/.test(t))f.num=+t.slice(1);
-    else if(/^-[A-Za-z]/.test(t)){const k=t[1];if(V.includes(k)){f[k]=t.length>2?t.slice(2):a[++i]}else for(const ch of t.slice(1))f[ch]=true}
+    else if(/^-[A-Za-z]/.test(t)){
+      for(let j=1;j<t.length;j++){
+        const ch=t[j];
+        if(V.includes(ch)){f[ch]=t.slice(j+1)||a[++i];break}
+        f[ch]=true
+      }
+    }
     else r.push(t)}
   return {f,r}}
 function download(name,blob){const a=el('a');a.href=URL.createObjectURL(blob);a.download=name;a.className='hide';D.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
