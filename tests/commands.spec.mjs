@@ -154,6 +154,42 @@ const cases = {
   scores: ['scores', /No scores yet/],
   install: ['install', /Add thecli[\s\S]*offline copy/i],
   try: ['try weather London', /This ran: weather London/, 'try invalid', /Tap one/, 0],
+  // Data commands. Their sources are stood in for by command-fixtures.mjs; "nonexistent" and "missing" are its not-found names.
+  movie: ['movie sample film', /Sample Film \(2001\)[\s\S]*Director\s+Jane Doe[\s\S]*Cast\s+John Roe[\s\S]*Studio\s+Test Pictures/, 'movie missing', /no film named/],
+  '10q': ['10q example', /Example Corp \(EX\)\s+10-Q[\s\S]*Quarter ended March 31, 2026 \(fiscal Q1 2026\)[\s\S]*Revenue\s+\$1\.00 B\s+\$800 M\s+\+25\.0%[\s\S]*Net margin\s+10\.0%/, '10q nonexistent', /no company named/],
+  '10k': ['10k example', /Example Corp \(EX\)\s+10-K[\s\S]*Fiscal year ended December 31, 2025[\s\S]*Revenue\s+\$4\.00 B\s+\$3\.00 B\s+\+33\.3%/, '10k nonexistent', /no company named/],
+  '8k': ['8k example', /Example Corp \(EX\)\s+8-K[\s\S]*Filed April 15, 2026[\s\S]*2\.02/, '8k', usage],
+  '13f': ['13f example', /13F-HR[\s\S]*Holdings at March 31, 2026[\s\S]*Positions\s+2[\s\S]*SAMPLE CO\s+\$600 K\s+60\.0%/, '13f nonexistent', /no manager named/],
+  filings: ['filings example', /Example Corp \(EX\)[\s\S]*10-Q\s+2026-05-01\s+Quarterly report[\s\S]*13F-HR\s+2026-05-10/, 'filings nonexistent', /no company named/],
+  insiders: ['insiders example', /insider trades[\s\S]*Jane Doe\s+Chief Tester[\s\S]*bought\s+1,000 sh\s+at \$50\.00[\s\S]*Open-market buys\s+1, \$50 K[\s\S]*Open-market sales\s+none/, 'insiders nonexistent', /no company named/],
+  company: ['company example', /Example Corp \(EX\)[\s\S]*Industry\s+Test industry[\s\S]*Based in\s+Testville, NY[\s\S]*Share price\s+120\.00 USD[\s\S]*Market value\s+\$12\.00 B[\s\S]*Price to earnings\s+30\.0/, 'company nonexistent', /no company named/],
+  financials: ['financials example', /fiscal years[\s\S]*2023\s+2024\s+2025[\s\S]*Revenue\s+2\.0B\s+3\.0B\s+4\.0B\s+\+33\.3%[\s\S]*Net margin\s+10\.0%\s+10\.0%\s+10\.0%/, 'financials nonexistent', /no company named/],
+  finance: ['finance', /indices\s+world stock indices[\s\S]*insiders/],
+  indices: ['indices', /World indices[\s\S]*Sample index\s+110\.00\s+\+10\.00%/],
+  commodities: ['commodities', /Commodities[\s\S]*Sample index\s+110\.00\s+\+10\.00%/],
+  currencies: ['currencies', /Currencies[\s\S]*Sample index\s+110\.00\s+\+10\.00%/],
+  movers: ['movers', /Gainers[\s\S]*UP\s+Riser\s+10\.00\s+\+12\.3%[\s\S]*Losers[\s\S]*DN\s+Faller\s+5\.00\s+-8\.1%/],
+  chart: ['chart EX', /Example Corp\s+\(EX\)[\s\S]*120\.00 USD\s+\+20\.00% over 1 year[\s\S]*high\s+120\.00/, 'chart missing', /nothing found/],
+  dividends: ['dividends EX', /last 12 months\s+1\.00 USD a share[\s\S]*yield\s+0\.83%[\s\S]*paid\s+2 times/, 'dividends', usage],
+  rates: ['rates', /Fed target\s+4\.00% to 4\.25%[\s\S]*Mortgage, 30 year\s+6\.50%\s+\+10 bp[\s\S]*10 year\s+4\.40%[\s\S]*10 year less 2\s+50 bp/, 'rates history', /30-year mortgage[\s\S]*6\.50% now\s+-50 bp over a year/, 0],
+  mortgage: ['mortgage 100000', /Loan\s+\$100,000[\s\S]*Rate\s+6\.50%[\s\S]*Monthly\s+\$632/, 'mortgage', usage],
+  econ: ['econ sampleland', /Sampleland[\s\S]*GDP\s+\$1\.00 T[\s\S]*Inflation\s+2\.5%/, 'econ nowhereland', /no country named/],
+  team: ['team knicks', /New York Knicks\s+\(NBA\)[\s\S]*10-5\s+2nd in Eastern Conference[\s\S]*1\.5 games back\s+streak W2[\s\S]*W\s+110-100\s+vs Celtics[\s\S]*1\s+Celtics\s+12-4/, 'team nobody', /no team named/],
+  nba: ['nba', /NBA[\s\S]*BOS\s+100\s+NY\s+110\s+Final[\s\S]*Eastern Conference[\s\S]*2\s+Knicks\s+10-5\s+1\.5 back/, 'nba standings', /^NBA\nEastern Conference/, 0],
+  nfl: ['nfl scores', /^NFL\nBOS\s+100\s+NY\s+110\s+Final/, 'nfl standings', /^NFL\nEastern Conference/, 0],
+  mlb: ['mlb', /MLB[\s\S]*Eastern Conference/, 'mlb knicks', /New York Knicks/, 0],
+  nhl: ['nhl', /NHL[\s\S]*Eastern Conference/, 'nhl standings', /^NHL\nEastern Conference/, 0],
+  tesla: ['tesla charging 10014', /Superchargers near Testville, NY 10014[\s\S]*1\.2 mi\s+Test Supercharger[\s\S]*1 Test Street[\s\S]*12 stalls, up to 250 kW, open to other cars/, 'tesla charging 00000', /no place found/],
+  zipcode: ['zipcode 10014', /Testville, NY 10014[\s\S]*40\.0000, -74\.0000/, 'zipcode 00000', /no US ZIP code/],
+  distance: ['distance alpha to beta', /Alpha, NY to Beta, NY[\s\S]*straight line\s+69 miles, 111 km/, 'distance alpha', usage],
+  directions: ['directions alpha to beta', /Alpha, NY to Beta, NY[\s\S]*drive\s+10 miles[\s\S]*time\s+20 min with no traffic[\s\S]*1\.0 mi\s+Start on Test Street[\s\S]*9\.0 mi\s+Turn left onto Sample Avenue/, 'directions alpha to nowhere', /no place found/],
+  near: ['near coffee 10014', /Coffee near Testville, NY 10014[\s\S]*Test Cafe 1[\s\S]*1 Test Street[\s\S]*Test Cafe 3/, 'near', usage],
+  artist: ['artist test band', /Test Band[\s\S]*Hit Song\s+First Album[\s\S]*2001\s+First Album/, 'artist nobody', /no artist named/],
+  album: ['album first album', /First Album[\s\S]*artist\s+Test Band[\s\S]*year\s+2001[\s\S]*length\s+7 min, 2 tracks[\s\S]*1\s+Hit Song\s+3:20[\s\S]*2\s+Other Song\s+3:40/, 'album nobody', /no album named/],
+  song: ['song hit song', /Hit Song[\s\S]*artist\s+Test Band[\s\S]*album\s+First Album[\s\S]*year\s+2001[\s\S]*length\s+3:20/, 'song nobody', /no song named/],
+  interactions: ['interactions sample otherdrug', /Sample \(sampledrug\) with Sample \(sampledrug\)[\s\S]*label says[\s\S]*Do not take Sample together with Otherdrug/, 'interactions sample', usage],
+  delays: ['delays jfk', /JFK airport[\s\S]*ground delay\s+average 45 minutes, up to 1 hour, weather:wind/, 'delays lax', /No delays, ground stops or closures reported/, 0],
+  country: ['country sampleland', /Sampleland[\s\S]*Capital\s+Sample City[\s\S]*Population\s+5\.0 M[\s\S]*Money\s+Sample dollar \(SLD\)[\s\S]*Language\s+Samplish[\s\S]*Drives on\s+the right[\s\S]*Plugs\s+Type C\s+230 V/, 'country nowhereland', /no country named/],
 };
 
 test.beforeEach(async ({ page }) => {
@@ -391,7 +427,5 @@ test('audit inventory matches all commands actually offered by help', async ({ p
   await enter(page, 'help');
   await page.locator('#out .row button').first().waitFor();
   const offered = await page.locator('#out .row button').allTextContents();
-  // Commands added after this audit was written. Each still needs a case above; move a name out of this list when its case is added.
-  const pending = '10k 10q 13f 8k album artist chart commodities company country currencies delays directions distance dividends econ filings finance financials indices insiders interactions mlb mortgage movers movie nba near nfl nhl rates song team tesla zipcode'.split(' ');
-  expect(covered.concat(pending).sort()).toEqual(offered.sort());
+  expect(covered.slice().sort()).toEqual(offered.sort());
 });
