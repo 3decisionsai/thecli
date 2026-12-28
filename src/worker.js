@@ -377,7 +377,7 @@ const API_OK = new Set(('about help man source terms cal date echo env export fa
   'awk column cut fold grep head nl rev sed sort tac tail tr uniq wc cat ' +
   'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
   'define fx iss moon movie news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
-  'brandfacts stock drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
+  'brandfacts stock 10q 10k 8k 13f filings drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
 const API_MAX_IN = 300, API_MAX_OUT = 60000, API_TIMEOUT_MS = 15000, API_MAX_FETCH = 12, API_CACHE_S = 60;
 const API_DAY = { ipReq: 300, ipBytes: 1e15, siteReq: 5000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 300 };
 const API_PER_CONNECTION = 10, API_PER_MINUTE_TOTAL = 200;
@@ -411,6 +411,8 @@ function shell(request, env, site, ctx, ip, count) {
     if (raw === '/relay' || raw.startsWith('/relay?')) {
       return relay(new Request(site.origin + '/relay', { method: 'POST', headers: { origin: site.origin, 'content-type': 'application/json', 'cf-connecting-ip': ip, 'x-thecli-mode': 'hosted' }, body: init.body }), env, site, ctx);
     }
+    /* The 10q and 10k commands ask this site for a filing's figures; here that is a call, not a request to itself. */
+    if (raw.startsWith('/api/sec/')) return secApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
     const target = checkTarget(raw, site.hostname);
     if (!target) throw new TypeError('that address is not reachable from here.');
     const headers = new Headers(init.headers || {});
@@ -464,11 +466,148 @@ async function runCommand(raw, request, env, site, ctx) {
 const API_ABOUT = site => ({
   name: 'thecli.ai', what: 'Runs one terminal command that reads public information or works on text, and returns what it printed.',
   run: site.origin + '/api/run?cmd=weather+london', text: 'add &format=text for plain text', mcp: site.origin + '/mcp',
-  examples: ['weather london', 'movie a few good men', 'dig thecli.ai', 'stock aapl', 'brandfacts time', 'wiki unix | head -3', 'echo hello | base64', 'help'],
+  examples: ['weather london', '10q apple', 'movie a few good men', 'dig thecli.ai', 'stock aapl', 'brandfacts time', 'wiki unix | head -3', 'echo hello | base64', 'help'],
   commands: [...API_OK].sort(),
   limits: { characters: API_MAX_IN, seconds: API_TIMEOUT_MS / 1000, output: API_MAX_OUT, perMinute: API_PER_CONNECTION, perDay: API_DAY.ipReq },
   browser: 'Linux, Node, Python and device commands run only in a browser: ' + site.origin + '/agent',
 });
+
+/*
+ * /api/sec/...: what the SEC filing commands (10q, 10k, 8k, 13f, filings) read. Three addresses, all GET, all reading only the
+ * SEC's own public files (efts.sec.gov, data.sec.gov, www.sec.gov/Archives) and nothing a caller names:
+ *   /api/sec/company?q=apple&forms=10-Q     who files under that name or ticker, and their list of filings
+ *   /api/sec/facts?cik=..&acc=..            the key figures tagged in one filing
+ *   /api/sec/holdings?cik=..&acc=..         the positions in one 13F filing, added up by company
+ * The SEC publishes these in pieces (a name search, a filing list of up to several megabytes, one file per tagged concept, a
+ * holdings table in XML). Gathering them here means the page makes one small request for each step. Anyone may call these;
+ * they return public data only. Limits: 30 requests a minute and 600 a day for one connection, 20,000 a day for everyone.
+ * A filing never changes, so figures and holdings are kept for a day; a company's list for ten minutes.
+ */
+const SEC_TAGS = ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'RevenuesNetOfInterestExpense', 'SalesRevenueNet', 'RevenueFromContractWithCustomerIncludingAssessedTax',
+  'GrossProfit', 'OperatingIncomeLoss', 'NetIncomeLoss', 'ProfitLoss', 'EarningsPerShareDiluted', 'NetCashProvidedByUsedInOperatingActivities',
+  'CashAndCashEquivalentsAtCarryingValue', 'Assets', 'Liabilities', 'StockholdersEquity', 'StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'];
+const SEC_UA = 'thecli.ai/1.0 (+https://thecli.ai; hello@thecli.ai)';
+const SEC_DAY = { ipReq: 600, ipBytes: 1e15, siteReq: 20000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 600 };
+const SEC_PER_CONNECTION = 30, SEC_PER_MINUTE_TOTAL = 600, SEC_MAX_TABLE = 15 * 1024 * 1024;
+const secGet = (url, ms = 15000) => fetch(url, { headers: { 'user-agent': SEC_UA, accept: 'application/json, text/xml, */*' }, signal: AbortSignal.timeout(ms) });
+
+async function secCompany(site) {
+  const q = (site.searchParams.get('q') || '').trim().slice(0, 80);
+  const forms = (site.searchParams.get('forms') || '').split(',').map(f => f.trim().toUpperCase()).filter(f => /^[A-Z0-9][A-Z0-9 \/-]{0,13}$/.test(f)).slice(0, 4);
+  if (!q) return { status: 400, body: { error: 'give q, a company name, ticker or SEC company number.' } };
+  const recent = new Date(Date.now() - 550 * 864e5).toISOString().slice(0, 10);
+  const load = async cik => {
+    let d;
+    try { const r = await secGet('https://data.sec.gov/submissions/CIK' + cik + '.json', 20000); if (!r.ok) return null; d = await r.json(); } catch { return null; }
+    const rc = d.filings && d.filings.recent; if (!rc || !rc.form) return null;
+    let list = rc.form.map((form, i) => ({ form, acc: rc.accessionNumber[i], filed: rc.filingDate[i], period: rc.reportDate[i] || '', doc: rc.primaryDocument[i] || '', items: rc.items[i] || '', desc: String(rc.primaryDocDescription[i] || '').slice(0, 80) }));
+    /* A bank files thousands of prospectuses a year. They are left out unless one was asked for, so the list stays small. */
+    if (!forms.some(f => /^(424B|FWP)/.test(f))) list = list.filter(f => !/^(424B\d|FWP)/.test(f.form));
+    const hit = forms.length ? list.find(f => forms.includes(f.form)) : list[0];
+    return { c: { cik, name: d.name || '', ticker: (d.tickers || [])[0] || '', fye: d.fiscalYearEnd || '', sic: d.sicDescription || '', list: list.slice(0, 800) }, has: !!hit, live: !!hit && hit.filed >= recent };
+  };
+  /* A name can match several filers (Bridgewater the bank and Bridgewater the fund, or a fund's old and current entities).
+     Taken in the SEC's own order: the first that filed the form asked for in the last year and a half, else the first that ever did. */
+  const search = async words => {
+    const r = await secGet('https://efts.sec.gov/LATEST/search-index?keysTyped=' + encodeURIComponent(words));
+    if (!r.ok) throw new Error('search');
+    const hits = ((await r.json()).hits || {}).hits || [], up = (known || q).toUpperCase();
+    const exact = hits.find(h => String((h._source && h._source.tickers) || '').split(/[,\s]+/).includes(up));
+    const ids = (exact ? [exact].concat(hits.filter(h => h !== exact)) : hits).slice(0, 8).map(h => String(h._id).padStart(10, '0'));
+    const got = [];
+    for (let i = 0; i < ids.length; i += 4) { got.push(...await Promise.all(ids.slice(i, i + 4).map(load))); if (got.some(g => g && g.live)) break; }
+    return got.filter(Boolean);
+  };
+  /* Two names people still use for companies that now file under another one. */
+  const known = { google: 'GOOGL', facebook: 'META' }[q.toLowerCase()];
+  let all;
+  try { all = /^\d{1,10}$/.test(q) ? [await load(q.padStart(10, '0'))].filter(Boolean) : await search(known || q); }
+  catch { return { status: 502, body: { error: 'the SEC name search did not answer. Try again in a minute.' } }; }
+  let pick = all.find(g => g.live);
+  /* A fund manager is often known by one word ("citadel", "bridgewater") while it files under a longer name. */
+  if (!pick && forms.some(f => f.startsWith('13F')) && !/^\d+$/.test(q)) {
+    for (const more of [' advisors', ' associates', ' capital', ' management']) {
+      let extra = []; try { extra = await search(q + more); } catch { /* next */ }
+      pick = extra.find(g => g.live); if (pick) break; all = all.concat(extra);
+    }
+  }
+  pick = pick || all.find(g => g.has) || all[0];
+  return pick ? { status: 200, body: pick.c, keep: 600 } : { status: 404, body: { error: 'no company by that name was found at the SEC.' } };
+}
+
+async function secFacts(cik, acc) {
+  const facts = {}; let answered = 0;
+  const one = async tag => {
+    try {
+      const r = await secGet('https://data.sec.gov/api/xbrl/companyconcept/CIK' + cik + '/us-gaap/' + tag + '.json', 12000);
+      if (r.status === 404) { answered++; return; }
+      if (!r.ok) return;
+      const j = await r.json(); answered++;
+      const out = {};
+      for (const [unit, list] of Object.entries(j.units || {})) {
+        const mine = list.filter(v => v.accn === acc).map(v => ({ start: v.start, end: v.end, val: v.val, fy: v.fy, fp: v.fp }));
+        if (mine.length) out[unit] = mine;
+      }
+      if (Object.keys(out).length) facts[tag] = out;
+    } catch { /* this tag is left out */ }
+  };
+  /* Two waves of eight: the SEC allows ten requests a second. */
+  await Promise.all(SEC_TAGS.slice(0, 8).map(one));
+  await Promise.all(SEC_TAGS.slice(8).map(one));
+  if (!answered) return { status: 502, body: { error: 'the SEC did not answer. Try again in a minute.' } };
+  /* Kept only when every tag answered, so a partial answer is never the one that is remembered. */
+  return { status: 200, body: { cik, acc, facts }, keep: answered === SEC_TAGS.length ? 86400 : 0 };
+}
+
+async function secHoldings(cik, acc) {
+  const base = 'https://www.sec.gov/Archives/edgar/data/' + Number(cik) + '/' + acc.replace(/-/g, '');
+  const ir = await secGet(base + '/index.json');
+  if (!ir.ok) return { status: ir.status === 404 ? 404 : 502, body: { error: 'that filing could not be read at the SEC.' } };
+  const files = ((((await ir.json()).directory || {}).item) || []).filter(i => /\.xml$/i.test(i.name) && !/primary_doc/i.test(i.name)).sort((p, r) => (Number(r.size) || 0) - (Number(p.size) || 0));
+  if (!files.length) return { status: 200, body: { cik, acc, rows: [], count: 0, total: 0 }, keep: 86400 };
+  const table = base + '/' + files[0].name;
+  if (Number(files[0].size) > SEC_MAX_TABLE) return { status: 200, body: { cik, acc, table, tooBig: Number(files[0].size) }, keep: 86400 };
+  const xr = await secGet(table, 25000);
+  if (!xr.ok) return { status: 502, body: { error: 'the holdings table could not be read at the SEC.' } };
+  const xml = await xr.text();
+  const tag = (s, n) => { const m = new RegExp('<(?:[a-z0-9]+:)?' + n + '>\\s*([^<]*?)\\s*</(?:[a-z0-9]+:)?' + n + '>', 'i').exec(s); return m ? m[1].replace(/&amp;/g, '&').slice(0, 80) : ''; };
+  const by = new Map(); let total = 0, lines = 0;
+  for (const m of xml.matchAll(/<(?:[a-z0-9]+:)?infoTable>([\s\S]*?)<\/(?:[a-z0-9]+:)?infoTable>/gi)) {
+    lines++;
+    const nm = tag(m[1], 'nameOfIssuer'), v = Number(tag(m[1], 'value')) || 0, sh = Number(tag(m[1], 'sshPrnamt')) || 0, pc = tag(m[1], 'putCall').toLowerCase();
+    const k = nm.toUpperCase() + (pc ? ' (' + pc + ')' : ''), e = by.get(k) || { name: nm + (pc ? ' (' + pc + ')' : ''), v: 0, sh: 0 };
+    e.v += v; e.sh += sh; by.set(k, e); total += v;
+  }
+  const rows = [...by.values()].sort((p, r) => r.v - p.v);
+  return { status: 200, body: { cik, acc, table, total, count: rows.length, lines, rows: rows.slice(0, 50) }, keep: 86400 };
+}
+
+async function secApi(request, env, site, ctx) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
+  if (request.method !== 'GET' && request.method !== 'HEAD') return json(405, { error: 'this address is read with GET.' }, { allow: 'GET, HEAD, OPTIONS' });
+  const what = site.pathname.slice('/api/sec/'.length);
+  if (what !== 'company' && what !== 'facts' && what !== 'holdings') return json(404, { error: 'the addresses here are /api/sec/company, /api/sec/facts and /api/sec/holdings.' });
+  const cik = site.searchParams.get('cik') || '', acc = site.searchParams.get('acc') || '';
+  if (what !== 'company' && (!/^\d{10}$/.test(cik) || !/^\d{10}-\d{2}-\d{6}$/.test(acc))) return json(400, { error: 'give cik (ten digits) and acc (a filing number such as 0000320193-26-000020).' });
+  const keyUrl = what === 'company'
+    ? site.origin + '/api/sec/_c2/company?q=' + encodeURIComponent((site.searchParams.get('q') || '').trim().toLowerCase().slice(0, 80)) + '&f=' + encodeURIComponent((site.searchParams.get('forms') || '').toUpperCase().slice(0, 60))
+    : site.origin + '/api/sec/_c/' + what + '?cik=' + cik + '&acc=' + acc;
+  const cacheKey = new Request(keyUrl), cache = caches.default, type = { 'content-type': 'application/json; charset=utf-8' };
+  try { const hit = await cache.match(cacheKey); if (hit) return new Response(hit.body, { status: 200, headers: apiHeaders(type) }); } catch { /* no cache */ }
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const meter = env.LIMITER ? env.LIMITER.get(env.LIMITER.idFromName('sec')) : null;
+  if (meter) {
+    const verdict = await meter.check(ip, SEC_PER_CONNECTION, SEC_PER_MINUTE_TOTAL, SEC_DAY, false);
+    if (verdict === 'rest') return json(503, { error: 'this service has reached its limit for today. It returns at midnight UTC.' }, { 'retry-after': '3600' });
+    if (verdict !== 'ok') return json(429, { error: verdict === 'mine' ? 'this connection has reached its limit for today.' : 'too many requests. Wait one minute.' }, { 'retry-after': verdict === 'mine' ? '3600' : '60' });
+  }
+  let r;
+  try { r = what === 'company' ? await secCompany(site) : what === 'facts' ? await secFacts(cik, acc) : await secHoldings(cik, acc); }
+  catch { return json(502, { error: 'the SEC did not answer in time. Try again in a minute.' }); }
+  const body = JSON.stringify(r.body);
+  if (r.status === 200 && r.keep) ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + r.keep } })).catch(() => {}));
+  return new Response(body, { status: r.status, headers: apiHeaders(type) });
+}
 
 async function apiRun(request, env, site, ctx) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: apiHeaders({ 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' }) });
@@ -485,7 +624,7 @@ async function apiRun(request, env, site, ctx) {
 const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MCP_TOOLS = [
   { name: 'run_command', title: 'Run a thecli.ai command',
-    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, flight, wiki, movie, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
+    description: 'Runs one terminal command on thecli.ai and returns the text it printed. Commands read public information (weather, dig, stock, SEC filings as 10q, 10k, 8k and 13f, flight, wiki, movie, news, medicine as "drug", trials, pubmed, brandfacts) or work on text (jq, base64, grep, sort, calc). Pipes work: "wiki unix | head -3". Call list_commands for the full list. Linux, Node and Python are not here; they run in a browser at https://thecli.ai/agent.',
     inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'One command line, at most 300 characters. Example: weather london', maxLength: API_MAX_IN } }, required: ['command'], additionalProperties: false },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true } },
   { name: 'list_commands', title: 'List thecli.ai commands',
@@ -570,6 +709,7 @@ export default {
     if (site.pathname.startsWith('/vm/')) return framed(request, env, vmCsp(site.origin), 86400);
     if (site.pathname.startsWith('/py/')) return framed(request, env, pyCsp(site.origin), 86400);
     if (site.pathname === '/linux64' || site.pathname.startsWith('/vm64/')) return vm64(request, env, site);
+    if (site.pathname.startsWith('/api/sec/')) { try { return await secApi(request, env, site, ctx); } catch { return json(500, { error: 'the SEC data could not be gathered.' }); } }
     if (site.pathname === '/api' || site.pathname.startsWith('/api/')) { try { return await apiRun(request, env, site, ctx); } catch { return json(500, { error: 'the command could not finish.' }); } }
     if (site.pathname === '/mcp') { try { return await mcp(request, env, site, ctx); } catch { return json(500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'the server could not finish this request.' } }); } }
     if (site.pathname === '/agent' || site.pathname === '/embed') return hostedPage(request, env, site, site.pathname === '/embed');

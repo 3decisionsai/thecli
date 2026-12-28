@@ -297,7 +297,7 @@ async function get(url,x,o={}){
     if(!r.ok){const e=new Error(r.status===404?'no result found.':r.status===429||r.status===403?'the source is busy. Try again in a minute.':'the source answered with status '+r.status+'.');e.status=r.status;throw e}
     const tx=await r.text();
     if(o.type==='text')return tx.slice(0,MAXTEXT);
-    if(tx.length>2e6)throw new Error('the answer is too large to read here.');
+    if(tx.length>(o.max||2e6))throw new Error('the answer is too large to read here.');
     return JSON.parse(tx)}
   catch(e){if(x&&x.signal&&x.signal.aborted)throw new Int();if(e.status)throw e;
     if(timed)throw new Error('the source took longer than '+Math.round(ms/1000)+' seconds.');
@@ -1311,6 +1311,122 @@ C('movie film',GL,'A film: summary, cast, director and studio.',async(a,x)=>{con
   if(rel)x.kv('Released',cut(rel.slice(0,3).join('; '),300));show('Runtime',['runtime']);show('Country',['country','countries']);show('Language',['language','languages']);show('Budget',['budget']);show('Box office',['gross','box_office']);
   x.link('https://en.wikipedia.org/wiki/'+encodeURIComponent(pg.title.replace(/ /g,'_')),'https://en.wikipedia.org/wiki/'+encodeURIComponent(pg.title.replace(/ /g,'_')));x.src('Wikipedia')},{u:'movie <title>'});
 
+/* ---------- SEC filings: 10q, 10k, 8k, 13f, sec, filings ---------- */
+/* Everything here is read from the SEC's EDGAR system. A company is found by name or ticker, its list of filings gives the
+   one asked for, and the key figures come from the numbers the company tagged in that same filing, so they are the
+   filing's own figures and not a later revision. */
+const GSEC='company filings',SECMON=['january','february','march','april','may','june','july','august','september','october','november','december'];
+/* What the common forms are, for the list of filings. */
+const SECFORM={'10-Q':'Quarterly report','10-K':'Annual report','8-K':'Current report','DEF 14A':'Proxy statement (annual meeting)','DEFA14A':'Additional proxy material','S-1':'Registration of new shares','S-3':'Shelf registration','S-8':'Shares for employee plans','4':'Insider trade','3':'New insider','5':'Insider annual statement','144':'Notice of an insider\'s planned sale','13F-HR':'Fund holdings','SC 13G':'Large shareholder stake','SC 13D':'Activist shareholder stake','SCHEDULE 13G':'Large shareholder stake','SCHEDULE 13D':'Activist shareholder stake','20-F':'Annual report (non-US company)','6-K':'Report of a non-US company','11-K':'Employee plan annual report','424B2':'Prospectus','424B3':'Prospectus','424B5':'Prospectus','FWP':'Free writing prospectus','ARS':'Annual report to shareholders','SD':'Specialized disclosure','PX14A6G':'Shareholder letter on a vote','25-NSE':'Delisting notice','CORRESP':'Letter to the SEC','UPLOAD':'Letter from the SEC'};
+const SECITEM={'1.01':'Entry into a material agreement','1.02':'Termination of a material agreement','1.03':'Bankruptcy or receivership','1.05':'Material cybersecurity incident','2.01':'Completed acquisition or sale of assets','2.02':'Results of operations (earnings)','2.03':'New direct financial obligation','2.04':'Triggering event on an obligation','2.05':'Exit or disposal costs','2.06':'Material impairment','3.01':'Listing notice or delisting','3.02':'Unregistered sale of equity','3.03':'Change to holders\' rights','4.01':'Change of auditor','4.02':'Earlier financial statements not to be relied on','5.01':'Change in control','5.02':'Director or officer change','5.03':'Change to bylaws or fiscal year','5.07':'Shareholder vote results','5.08':'Shareholder director nominations','7.01':'Regulation FD disclosure','8.01':'Other events','9.01':'Financial statements and exhibits'};
+/* A phone shows about 45 characters a line, so there the tables drop a column. */
+function secNarrow(x){if(!x.tty)return false;try{const n=cols();return n>0&&n<62}catch(e){return false}}
+function secDate(d){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d||'');return m?SECMON[+m[2]-1][0].toUpperCase()+SECMON[+m[2]-1].slice(1)+' '+(+m[3])+', '+m[1]:(d||'')}
+function secDays(a,b){return Math.round((Date.parse(b)-Date.parse(a))/864e5)}
+function secMoney(v,per){if(v==null||!isFinite(v))return '';const n=Math.abs(v),s=v<0?'-':'';if(per)return s+'$'+n.toFixed(2);
+  return s+'$'+(n>=1e12?(n/1e12).toFixed(2)+' T':n>=1e9?(n/1e9).toFixed(n>=1e11?1:2)+' B':n>=1e6?(n/1e6).toFixed(n>=1e8?0:1)+' M':n>=1e3?(n/1e3).toFixed(0)+' K':n.toFixed(0))}
+function secPct(a,b){if(a==null||b==null||!b)return '';const p=(a-b)/Math.abs(b)*100;return (p>=0?'+':'')+(Math.abs(p)>=100?p.toFixed(0):p.toFixed(1))+'%'}
+/* The words after the company that say which filing: q2 2026, fy2025, 2025, december 2026, dec 2026, 12/26, 12/2026, 2026-12. */
+function secWhen(words){const w=words.slice(),out={};
+  for(let n=0;n<3&&w.length>1;n++){const t=w[w.length-1].toLowerCase().replace(/[,.]$/,'');let m;
+    if(m=/^q([1-4])$/.exec(t)){out.q=+m[1];w.pop()}
+    else if(m=/^q([1-4])[-']?((?:19|20)?\d\d)$/.exec(t)){out.q=+m[1];out.y=+m[2]<100?2000+ +m[2]:+m[2];w.pop()}
+    else if(m=/^fy[-']?((?:19|20)?\d\d)$/.exec(t)){out.y=+m[1]<100?2000+ +m[1]:+m[1];out.fy=true;w.pop()}
+    else if(m=/^((?:19|20)\d\d)$/.exec(t)){if(out.y)break;out.y=+m[1];w.pop()}
+    else if(m=/^(\d{1,2})\/((?:19|20)?\d\d)$/.exec(t)){if(+m[1]<1||+m[1]>12)break;out.m=+m[1];out.y=+m[2]<100?2000+ +m[2]:+m[2];w.pop()}
+    else if(m=/^((?:19|20)\d\d)-(\d{1,2})$/.exec(t)){if(+m[2]<1||+m[2]>12)break;out.m=+m[2];out.y=+m[1];w.pop()}
+    else{const i=SECMON.findIndex(k=>t.length>=3&&k.startsWith(t));if(i<0||out.m)break;out.m=i+1;w.pop()}}
+  return {name:w.join(' '),when:out}}
+/* Who files under a name or ticker, and their list of filings. One request to this site, which asks the SEC (src/worker.js, secApi).
+   A name can match several filers; forms says which form is wanted, so the filer that has filed it is the one returned. */
+async function secCompany(q,x,forms){let r;try{r=await get('/api/sec/company?q='+encodeURIComponent(q.slice(0,80))+(forms?'&forms='+encodeURIComponent(forms.join(',')):''),x,{type:'res',timeout:30000})}catch(e){if(e instanceof Int)throw e;throw new Error('the SEC data could not be reached. Try again in a minute.')}
+  if(r.status===404)return null;let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok||!j||!j.list)throw new Error((j&&j.error)||'the SEC data could not be read. Try again in a minute.');return j}
+function secUrl(c,f){const base='https://www.sec.gov/Archives/edgar/data/'+(+c.cik)+'/'+f.acc.replace(/-/g,'');return {doc:f.doc?base+'/'+f.doc:base+'/',index:base+'/'+f.acc+'-index.htm',base}}
+/* Fiscal quarter of a period end, from the month the company's fiscal year ends in. */
+function secQuarter(c,period){const fm=+String(c.fye).slice(0,2)||12,m=+period.slice(5,7);const k=((m-fm+12)%12);const q=k===0?4:Math.min(4,Math.max(1,Math.round(k/3)));const y=+period.slice(0,4)+(m>fm?1:0);return {q,y}}
+/* Picks the filing: the newest of that form, or the one whose period (or, failing that, filing date) matches what was asked. */
+function secPick(c,forms,when){const both=c.list.filter(f=>forms.includes(f.form));if(!both.length)return {};const w=when||{};
+  /* The original filing comes before an amendment to it, which often carries no figures. */
+  const first=both.filter(f=>f.form===forms[0]),all=first.length?first.concat(both.filter(f=>f.form!==forms[0])):both;
+  if(w.q==null&&w.m==null&&w.y==null)return {f:all[0]};
+  const fit=f=>{const d=f.period||f.filed;if(w.q!=null){const fq=secQuarter(c,d);return fq.q===w.q&&(w.y==null||fq.y===w.y)}
+    if(w.m!=null)return +d.slice(5,7)===w.m&&(w.y==null||+d.slice(0,4)===w.y);
+    if(w.fy)return secQuarter(c,d).y===w.y;return +d.slice(0,4)===w.y};
+  let f=all.find(fit);if(!f&&w.m!=null)f=all.find(g=>+g.filed.slice(5,7)===w.m&&(w.y==null||+g.filed.slice(0,4)===w.y));
+  return f?{f}:{f:null,latest:all[0]}}
+function secAsk(w){return (w.q!=null?'Q'+w.q+' ':'')+(w.m!=null?SECMON[w.m-1][0].toUpperCase()+SECMON[w.m-1].slice(1)+' ':'')+(w.y!=null?w.y:'')}
+/* The figures a filing reports for one tagged concept: this period, and the same period a year earlier (or, for a balance, the
+   last fiscal year end). facts is what /api/sec/facts returned: for each tag, the values tagged in this one filing. */
+function secFact(facts,tags,o){const days=o.days,unit=o.unit||'USD';
+  for(const tag of tags){const a=(facts[tag]&&facts[tag][unit])||[];if(!a.length)continue;
+    const end=a.reduce((m,v)=>v.end>m?v.end:m,'');const span=v=>v.start?secDays(v.start,v.end):0;
+    let now=a.filter(v=>v.end===end);if(days)now.sort((p,r)=>Math.abs(span(p)-days)-Math.abs(span(r)-days));const cur=now[0];if(!cur)continue;
+    let prev=null;if(days){const cs=span(cur);prev=a.filter(v=>v!==cur&&v.start&&Math.abs(span(v)-cs)<=12&&Math.abs(secDays(v.end,end)-365)<=25)[0]||null}
+    else if(o.yend)prev=a.filter(v=>v.end<end&&Math.abs(secDays(v.end,o.yend))<=20).sort((p,r)=>Math.abs(secDays(p.end,o.yend))-Math.abs(secDays(r.end,o.yend)))[0]||null;
+    return {v:cur.val,p:prev?prev.val:null}}
+  return null}
+async function secReport(a,x,forms,label){const {name,when}=secWhen(a);if(!name)return usage(x);
+  const c=await secCompany(name,x,forms);if(!c)return x.err(x.name+': no company named "'+cut(name,40)+'" was found at the SEC.');
+  let {f,latest}=secPick(c,forms,when);const annual=forms[0]==='10-K';
+  if(f===undefined)return x.err(x.name+': '+c.name+' has filed no '+forms[0]+'. Companies based outside the US file other forms.');
+  if(!f){if(!annual&&when.q===4){const k=secPick(c,['10-K','10-K/A'],{y:when.y,fy:when.y!=null});if(k.f){x.print('The fourth quarter is reported in the annual 10-K, so that is shown.','m');return secShow(c,k.f,x,true)}}
+    x.print('No '+forms[0]+' for '+secAsk(when).trim()+' has been filed. The most recent one is shown.','m');f=latest}
+  return secShow(c,f,x,annual)}
+async function secShow(c,f,x,annual){const fq=secQuarter(c,f.period||f.filed),u=secUrl(c,f);
+  x.head(c.name+(c.ticker?' ('+c.ticker+')':'')+'  '+f.form);
+  x.print((annual?'Fiscal year ended ':'Quarter ended ')+secDate(f.period)+(annual?' (fiscal '+fq.y+')':' (fiscal Q'+fq.q+' '+fq.y+')')+', filed '+secDate(f.filed));x.print('');
+  const nar=secNarrow(x),D=annual?365:91,W=nar?18:19,N=nar?13:16,pe=f.period||f.filed,mmdd=(c.fye||'1231').replace(/^(\d\d)(\d\d)$/,'$1-$2');
+  const yend=annual?new Date(Date.parse(pe)-365*864e5).toISOString().slice(0,10):((pe.slice(5)>mmdd?pe.slice(0,4):String(+pe.slice(0,4)-1))+'-'+mmdd);
+  const want=[['Revenue',['RevenueFromContractWithCustomerExcludingAssessedTax','Revenues','RevenuesNetOfInterestExpense','SalesRevenueNet','RevenueFromContractWithCustomerIncludingAssessedTax'],{days:D}],['Gross profit',['GrossProfit'],{days:D}],['Operating income',['OperatingIncomeLoss'],{days:D}],['Net income',['NetIncomeLoss','ProfitLoss'],{days:D}],['EPS, diluted',['EarningsPerShareDiluted'],{days:D,unit:'USD/shares'}],
+    ['Operating cash',['NetCashProvidedByUsedInOperatingActivities'],{days:annual?365:0,ytd:true}],['Cash',['CashAndCashEquivalentsAtCarryingValue'],{}],['Total assets',['Assets'],{}],['Total liabilities',['Liabilities'],{}],['Equity',['StockholdersEquity','StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest'],{}]];
+  const got={};let facts={};
+  /* One request to this site gathers the filing's tagged figures from the SEC (src/worker.js, secFacts). */
+  try{const j=await get('/api/sec/facts?cik='+c.cik+'&acc='+f.acc,x,{timeout:25000});facts=(j&&j.facts)||{}}catch(e){if(e instanceof Int)throw e}
+  for(const [k,tags,o] of want)got[k]=secFact(facts,tags,{days:o.ytd&&!annual?secQuarter(c,pe).q*91:o.days,unit:o.unit,yend});
+  const line=(k,per)=>{const g=got[k];if(!g)return;x.print(pad(k,W)+pad(secMoney(g.v,per),N)+(nar?'':pad(g.p!=null?secMoney(g.p,per):'',N))+secPct(g.v,g.p))};
+  const top=(a,b)=>x.print(pad('',W)+pad(a,N)+(nar?'':pad(b,N))+(nar?(/earlier/.test(b)?'vs last year':'vs year end'):'change'),'m');
+  const any=k=>k.some(n=>got[n]);
+  if(any(['Revenue','Gross profit','Operating income','Net income','EPS, diluted'])){top(annual?'this year':'this quarter','a year earlier');
+    line('Revenue');line('Gross profit');line('Operating income');line('Net income');line('EPS, diluted',true);
+    const r=got['Revenue'],m=(k,l)=>{const g=got[k];if(g&&r&&r.v)x.print(pad(l,W)+pad((g.v/r.v*100).toFixed(1)+'%',N)+(g.p!=null&&r.p?(nar?'was ':'')+(g.p/r.p*100).toFixed(1)+'%':''))};
+    m('Gross profit','Gross margin');m('Operating income','Operating margin');m('Net income','Net margin');x.print('')}
+  if(got['Operating cash']){const g=got['Operating cash'];top(annual?'this year':'year to date','a year earlier');line('Operating cash');x.print('')}
+  if(any(['Cash','Total assets','Total liabilities','Equity'])){top(nar?'period end':'at period end','last year end');line('Cash');line('Total assets');line('Total liabilities');line('Equity');x.print('')}
+  if(!Object.values(got).some(Boolean))x.mute('This filing carries no tagged figures to read.');
+  x.link(u.doc,u.doc,'filing    ');x.link(u.index,u.index,'all files ');x.src('SEC EDGAR')}
+C('10q 10-q',GSEC,'A company\'s quarterly report, with its key figures.',(a,x)=>secReport(a,x,['10-Q','10-Q/A'],'10-Q'),{u:'10q <company> [q2 2026 | 12/26 | december 2026]'});
+C('10k 10-k',GSEC,'A company\'s annual report, with its key figures.',(a,x)=>secReport(a,x,['10-K','10-K/A'],'10-K'),{u:'10k <company> [2025]'});
+C('8k 8-k',GSEC,'A company\'s current reports: what each one announced.',async(a,x)=>{const {name,when}=secWhen(a);if(!name)return usage(x);const c=await secCompany(name,x,['8-K']);if(!c)return x.err('8k: no company named "'+cut(name,40)+'" was found at the SEC.');
+  let all=c.list.filter(f=>f.form==='8-K'||f.form==='8-K/A');if(!all.length)return x.err('8k: '+c.name+' has filed no 8-K.');
+  if(when.m!=null||when.y!=null){const pick=all.filter(f=>(when.m==null||+f.filed.slice(5,7)===when.m)&&(when.y==null||+f.filed.slice(0,4)===when.y));if(pick.length)all=pick;else x.print('No 8-K for '+secAsk(when).trim()+' was found. The most recent ones are shown.','m')}
+  x.head(c.name+(c.ticker?' ('+c.ticker+')':'')+'  8-K');
+  for(const f of all.slice(0,6)){x.print('');x.print('Filed '+secDate(f.filed)+(f.period&&f.period!==f.filed?', about '+secDate(f.period):''));for(const it of f.items.split(',').map(s=>s.trim()).filter(Boolean))x.print('  '+pad(it,6)+(SECITEM[it]||'Other item'));const u=secUrl(c,f);x.link(u.doc,u.doc,'  ')}
+  x.print('');x.src('SEC EDGAR')},{u:'8k <company> [december 2026]'});
+C('13f 13-f',GSEC,'What a fund manager holds: its largest positions.',async(a,x)=>{const {name,when}=secWhen(a);if(!name)return usage(x);const c=await secCompany(name,x,['13F-HR','13F-HR/A']);if(!c)return x.err('13f: no manager named "'+cut(name,40)+'" was found at the SEC.');
+  let {f,latest}=secPick(c,['13F-HR','13F-HR/A'],when);if(f===undefined)return x.err('13f: '+c.name+' has filed no 13F. Only managers of $100 million or more file one.');
+  if(!f){x.print('No 13F for '+secAsk(when).trim()+' was found. The most recent one is shown.','m');f=latest}
+  const u=secUrl(c,f);x.head(c.name+'  '+f.form);x.print('Holdings at '+secDate(f.period)+', filed '+secDate(f.filed));x.print('');
+  let h=null;try{h=await get('/api/sec/holdings?cik='+c.cik+'&acc='+f.acc,x,{timeout:40000})}catch(e){if(e instanceof Int)throw e}
+  if(h&&h.tooBig){x.print('The holdings table is '+Math.round(h.tooBig/1048576)+' MB, too large to read here.');x.link(h.table,h.table,'table     ');x.src('SEC EDGAR');return}
+  if(!h||!h.rows||!h.rows.length){x.print('The holdings table of this filing could not be read.','m');x.link(u.index,u.index,'all files ');x.src('SEC EDGAR');return}
+  const total=h.total;
+  /* Since 2023 values are in dollars; before that they were in thousands. */
+  const mult=f.period<'2022-12-31'?1000:1,list=h.rows;
+  x.print(pad('Total reported',22)+secMoney(total*mult));x.print(pad('Positions',22)+h.count);x.print('');const nar=secNarrow(x),NW=nar?22:30;x.print(pad('',NW)+pad('value',nar?10:12)+pad('share',8)+(nar?'':'shares'),'m');
+  for(const e of list.slice(0,15)){const pm=/^(.*?)( \((?:put|call)\))?$/.exec(e.name),sfx=pm[2]||'';x.print(pad(cut(pm[1],NW-2-sfx.length)+sfx,NW)+pad(secMoney(e.v*mult),nar?10:12)+pad((total?e.v/total*100:0).toFixed(1)+'%',8)+(nar?'':(e.sh>=1e6?(e.sh/1e6).toFixed(1)+' M':e.sh.toLocaleString('en-US'))))}
+  if(h.count>15)x.print('and '+(h.count-15)+' more','m');x.print('');x.link(u.index,u.index,'all files ');x.src('SEC EDGAR')},{u:'13f <manager> [q2 2026]'});
+C('filings sec',GSEC,'A company\'s recent SEC filings, or the latest of one form.',async(a,x)=>{if(!a.length)return usage(x);let form='';if(a.length>1&&/^(\d{1,2}-?[a-z]|s-\d|def ?14a|13[dfg](-hr)?|sc ?13[dg]|form ?\d|[346]|20-f|6-k|424b\d|144)(\/a)?$/i.test(a[0])){form=a[0].toUpperCase();a=a.slice(1)}
+  const {name,when}=secWhen(a);const c=await secCompany(name,x);if(!c)return x.err('filings: no company named "'+cut(name,40)+'" was found at the SEC.');
+  const norm=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'');let all=c.list;if(form){const k=norm(form.replace(/^FORM ?/,''));all=all.filter(f=>norm(f.form)===k||norm(f.form).startsWith(k))}
+  if(when.m!=null||when.y!=null)all=all.filter(f=>(when.m==null||+f.filed.slice(5,7)===when.m)&&(when.y==null||+f.filed.slice(0,4)===when.y));
+  /* Without a form asked for, insider and prospectus paperwork is left out: for a large company it would fill the list. */
+  let hid=0;if(!form){const keep=all.filter(f=>!/^(3|4|5|144|424B\d|FWP)(\/A)?$/.test(f.form));hid=all.length-keep.length;if(keep.length)all=keep;else hid=0}
+  if(!all.length)return x.err('filings: nothing matching was found for '+c.name+'.');
+  x.head(c.name+(c.ticker?' ('+c.ticker+')':''));if(c.sic)x.mute(c.sic);x.print('');
+  for(const f of all.slice(0,form?5:15)){x.print(pad(cut(f.form,secNarrow(x)?9:13),secNarrow(x)?10:14)+pad(f.filed,secNarrow(x)?11:12)+cut(f.items?f.items.split(',').map(s=>SECITEM[s.trim()]||s.trim()).filter(s=>s!==SECITEM['9.01']).join('; ')||SECITEM['9.01']:SECFORM[f.form.replace(/\/A$/,'')]?SECFORM[f.form.replace(/\/A$/,'')]+(/\/A$/.test(f.form)?', amended':''):(f.desc&&f.desc.toUpperCase()!==f.form&&!/^FORM /i.test(f.desc)?f.desc:''),secNarrow(x)?21:64));if(form){const u=secUrl(c,f);x.link(u.doc,u.doc,'  ')}}
+  x.print('');if(hid)x.mute('Left out: '+hid+' insider and prospectus filings. sec 4 '+(c.ticker||'<company>').toLowerCase()+' lists insider trades.');x.mute('10q, 10k, 8k and 13f show a filing\'s key figures.');x.src('SEC EDGAR')},{u:'filings <company>   or   sec <form> <company>'});
+
 /* ---------- the Node box: real npm, npx and node in a sandboxed frame ---------- */
 /* A full Node runtime (almostnode, MIT) runs inside a sandboxed frame with its own empty origin.
    The frame cannot read this page. The page and the frame exchange text messages only. */
@@ -1792,7 +1908,7 @@ C('_md','hidden','Print the command list as Markdown.',(a,x)=>{const o=['# thecl
   o.push('## surprises','','- `vim` - '+leave.vim,'- `exit` - Prints a goodbye line and clears the screen.','- `sudo <anything>` - Prints "Permission denied. For a real shell, type linux."','- `make me a sandwich`, `sudo make me a sandwich` - The two classic answers.','- `help` three times in a row - Prints the hidden list.','','## names that point to linux','','These print "'+RO+'":','','`'+Object.keys(CM).filter(k=>CM[k].desc==='Runs in linux.').join(' ')+'` and output redirection (`>`).','');x.print(o.join('\n'))},{hidden:true});
 const LOGO=" _   _               _ _\n| |_| |__   ___  ___| (_)\n| __| '_ \\ / _ \\/ __| | |\n| |_| | | |  __/ (__| | |\n \\__|_| |_|\\___|\\___|_|_|";
 /* try: plain-language picks for a person who has never used a terminal. Each asks one question, then runs the command. */
-const TRY=[['weather','What is the weather in a city?','city > ','weather','london'],['flight','Look up a flight','flight number such as UA1, or two airports such as ASE to MIA > ','flight','UA1'],['medicine','What is a medicine for?','medicine name > ','medicine','advil'],['stock','How is a stock doing?','company or symbol > ','stock','apple'],['movie','Look up a movie','movie title > ','movie','a few good men'],['qr','Make a QR code for a link','link or text > ','qr','https://thecli.ai'],['games','Play a game']];
+const TRY=[['weather','What is the weather in a city?','city > ','weather','london'],['flight','Look up a flight','flight number such as UA1, or two airports such as ASE to MIA > ','flight','UA1'],['medicine','What is a medicine for?','medicine name > ','medicine','advil'],['stock','How is a stock doing?','company or symbol > ','stock','apple'],['10q','Read a company\'s latest quarterly numbers','company or ticker > ','10q','apple'],['movie','Look up a movie','movie title > ','movie','a few good men'],['qr','Make a QR code for a link','link or text > ','qr','https://thecli.ai'],['games','Play a game']];
 C('home start','start','Back to the start screen.',()=>{setTimeout(()=>{clearScreen();startScreen();redraw();stick()},0)});
 C('try','start','Six things to try, with no commands to learn.',async(a,x)=>{const k=(a[0]||'').toLowerCase(),t=TRY.find(t=>t[0]===k);
   if(!t){x.head('Tap one');for(const t of TRY)x.btns([[t[1],'try '+t[0]]]);return 0}
@@ -1809,7 +1925,7 @@ const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();
 /* A link runs its command on open only when every command in it shows information. A command that runs code, asks the device for
    something, saves a file or opens a machine is typed at the prompt and waits for the person. A link-started command stops after a minute. */
-const LINKOK=new Set('home try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki movie film define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
+const LINKOK=new Set('home try help man about terms source theme clear echo printf date cal uptime whoami id hostname uname pwd env export unset history which type true false sleep seq ls cd cat less find tree stat file du df grep head tail wc sort uniq cut tr sed awk rev tac nl fold column jq base64 xxd calc expr factor urlencode urldecode uuidgen convert dig nslookup host whois ip traceroute http myip net scan mail propagation weather fx iss quakes moon sun wiki movie film define news repo pkg tldr jwt cron epoch regex diff password qr stopwatch countdown world brandfacts flight holidays advisory alerts stock 10q 10-q 10k 10-k 8k 8-k 13f 13-f filings sec crypto drug recalls trials pubmed arxiv papers x ps top neofetch matrix sl life figlet cowsay fortune hack snake 2048 tetris mines guess games scores hello'.split(' '));
 function linkOk(line){if(/[`]|\$\(/.test(line))return false;for(const part of line.split(/\|\||&&|[|;\n]/)){const w=part.trim().split(/\s+/);if(!w[0])return false;const c=CM[w[0].toLowerCase()];if(!c)return false;
     if(c.name==='npx'){if(!(w[1]&&Object.prototype.hasOwnProperty.call(PKGS,w[1])))return false}else if(!LINKOK.has(c.name))return false}return true}
 /* ---------- agent mode and embed mode ---------- */

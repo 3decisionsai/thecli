@@ -264,6 +264,12 @@ These print "These sample files stay fixed. Type linux for a real shell where th
 
 `rm mv cp chmod chown chgrp mkdir rmdir touch ln dd mkfs fdisk mount umount apt apt-get dpkg yum dnf pacman brew snap yarn pnpm gem cargo go kill killall pkill shutdown reboot halt poweroff su useradd userdel usermod crontab systemctl service iptables wget tar unzip zip gzip truncate shred` and output redirection (`>`).
 
+## Company filings
+
+`10q apple` prints a company's latest quarterly report with its key figures: revenue, gross profit, operating income, net income, earnings per share, margins, operating cash, and the balance sheet, each beside the year before. `10k apple` does the same for the annual report. `8k apple` lists recent current reports and what each announced. `13f berkshire` shows a fund manager's largest holdings. `filings apple` lists recent filings, and `sec <form> <company>` finds the latest of any form.
+
+A period can follow the name: `10q apple q2 2026`, `10q apple 12/25`, `10q apple december 2025`, `10k nvidia 2025`. A company can be a name, a ticker or an SEC company number. The data is the SEC's (EDGAR), and the figures are the ones tagged in that filing.
+
 ## 64-bit Linux
 
 `linux 64` turns on a 64-bit Alpine Linux as a machine in the terminal. It runs on https://thecli.ai/linux64, the same terminal on an isolated page, and `linux 64` typed elsewhere goes there. A phone gets a small machine. `exit` returns to thecli.

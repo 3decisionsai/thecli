@@ -500,6 +500,12 @@ The hosted site's terms of use are at https://thecli.ai/terms and in `site/terms
 
 MIT. See `LICENSE`.
 
+## Company filings
+
+`10q apple` prints a company's latest quarterly report with its key figures: revenue, gross profit, operating income, net income, earnings per share, margins, operating cash, and the balance sheet, each beside the year before. `10k apple` does the same for the annual report. `8k apple` lists recent current reports and what each announced. `13f berkshire` shows a fund manager's largest holdings. `filings apple` lists recent filings, and `sec <form> <company>` finds the latest of any form.
+
+A period can follow the name: `10q apple q2 2026`, `10q apple 12/25`, `10q apple december 2025`, `10k nvidia 2025`. A company can be a name, a ticker or an SEC company number. The data is the SEC's (EDGAR), and the figures are the ones tagged in that filing.
+
 ## For agents and other sites
 
 Agent mode: open https://thecli.ai/agent in a browser you control. It is the same terminal, built to be driven by a program.

@@ -296,7 +296,7 @@ async function get(url,x,o={}){
     if(!r.ok){const e=new Error(r.status===404?'no result found.':r.status===429||r.status===403?'the source is busy. Try again in a minute.':'the source answered with status '+r.status+'.');e.status=r.status;throw e}
     const tx=await r.text();
     if(o.type==='text')return tx.slice(0,MAXTEXT);
-    if(tx.length>2e6)throw new Error('the answer is too large to read here.');
+    if(tx.length>(o.max||2e6))throw new Error('the answer is too large to read here.');
     return JSON.parse(tx)}
   catch(e){if(x&&x.signal&&x.signal.aborted)throw new Int();if(e.status)throw e;
     if(timed)throw new Error('the source took longer than '+Math.round(ms/1000)+' seconds.');
