@@ -379,7 +379,7 @@ const API_OK = new Set(('about help list commands man source terms cal date echo
   'awk column cut fold grep head nl rev sed sort tac tail tr uniq wc cat ' +
   'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
   'define fx iss moon movie news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
-  'brandfacts stock 10q 10k 8k 13f filings indices commodities currencies movers chart dividends rates financials company econ finance insiders mortgage team nba nfl mlb nhl tesla zipcode distance directions near artist album song interactions delays country drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
+  'brandfacts acechat stock 10q 10k 8k 13f filings indices commodities currencies movers chart dividends rates financials company econ finance insiders mortgage team nba nfl mlb nhl tesla zipcode distance directions near artist album song interactions delays country drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
 const API_MAX_IN = 300, API_MAX_OUT = 60000, API_TIMEOUT_MS = 15000, API_MAX_FETCH = 12, API_CACHE_S = 60;
 const API_DAY = { ipReq: 300, ipBytes: 1e15, siteReq: 5000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 300 };
 const API_PER_CONNECTION = 10, API_PER_MINUTE_TOTAL = 200;

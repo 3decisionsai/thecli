@@ -7,6 +7,8 @@ C('npx',GN,'Run a package command, with real Node.',async(a,x)=>{let i=0;while(a
 const BF='https://thebrandfacts.ai',BFUSE='Usage: brandfacts <brand or domain>   brandfacts products <brand or domain>   brandfacts products keyword <words>   brandfacts search <term>   Add --product for a product name, --limit and --page for more results, --json for the API response.';
 const bfq=v=>/^[\w.-]+$/.test(v)?v:'"'+String(v).replace(/(["\\$`])/g,'\\$1')+'"';
 const bfprice=p=>{const c=p.currency?p.currency+' ':'';return p.price_min==null?'':c+p.price_min+(p.price_max!=null&&String(p.price_max)!==String(p.price_min)?' to '+p.price_max:'')};
+/* names people type for a record, and the record each one opens */
+const BFAKA={acechat:'theacechat.com',theacechat:'theacechat.com'};
 C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts registry.',async(a,x)=>{
   const o={json:false,product:false,limit:null,page:1,inn:null,help:false},w=[];
   for(let i=0;i<a.length;i++){const t=a[i];let m;
@@ -19,8 +21,9 @@ C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts 
   if(sub==='facts'){words=w.slice(1)}
   else if(sub==='search'||sub==='keyword'){mode='search';words=w.slice(1)}
   else if(sub==='products'||sub==='product'){if((w[1]||'').toLowerCase()==='keyword'){mode='pk';words=w.slice(2)}else{mode='products';words=w.slice(1)}}
-  const val=words.join(' ').replace(/\s+/g,' ').trim().replace(/^(["'])(.*)\1$/,'$2');
+  let val=words.join(' ').replace(/\s+/g,' ').trim().replace(/^(["'])(.*)\1$/,'$2');
   if(!val){x.print(BFUSE);return 0}
+  if(mode==='lookup'&&!o.product&&BFAKA[val.toLowerCase().replace(/[\s-]+/g,'')])words=[val=BFAKA[val.toLowerCase().replace(/[\s-]+/g,'')]];
   if(val.length>120)return x.err('That value is too long.');
   o.page=Math.max(1,parseInt(o.page)||1);const lim=o.limit==null?null:clamp(parseInt(o.limit)||10,1,50),E=encodeURIComponent;let path;
   if(mode==='lookup'||mode==='products'){const d=val.replace(/^https?:\/\//i,'').replace(/[/?#].*$/,'');
@@ -72,6 +75,7 @@ C('brandfacts bfp',GN,'Look up a brand, its products, or search the Brand Facts 
   x.print('');x.print('Showing '+(off+1)+' to '+(off+res.length)+' of '+S2(total)+'.');
   if(j.next_offset!=null)x.btns([['more','brandfacts '+(mode==='search'?'search ':'products keyword ')+bfq(val)+(o.inn?' --in '+bfq(o.inn):'')+(lim?' --limit '+lim:'')+' --page '+(o.page+1)]]);
   x.src('The Brand Facts registry (thebrandfacts.ai)');return 0},{u:'brandfacts <brand or domain>'});
+C('acechat theacechat',GN,'Ace, the AI companion at theacechat.com.',(a,x)=>CM.brandfacts.fn(['theacechat.com',...a],x),{u:'acechat',hidden:true});
 
 /* The js prompt can hold packages handed to it; the Node box is where npm installs them. */
 S.pkgs={};
