@@ -1,1 +1,1 @@
-{"a":"TDX","n":"Trat Airport","c":"Trat","la":12.2746,"lo":102.319,"d":{"BKK":"BKP302 BKP306 BKP308 BKP310"},"i":{"BKK":3},"c2":{"BKK":"Bangkok"},"al":{"BKP":"Bangkok Airways"}}
+{"a":"TDX","n":"Trat Airport","c":"Trat","la":12.2746,"lo":102.319,"d":{"BKK":"BKP302 BKP306 BKP308 BKP310"},"i":{"BKK":3},"c2":{"BKK":"Bangkok"},"al":{"BKP":"Bangkok Airways"},"t":{"BKK":[["BKP302",585,632],["BKP306",863,916],["BKP308",1123,1177]]},"day":"2026-12-29"}

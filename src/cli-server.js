@@ -1209,6 +1209,9 @@ async function flightRoute(x,from,to,when){let old=false;
   /* a label, then its flight numbers, folded to the width of the screen */
   const short=n=>cut(String(n).replace(/\s+(Air ?lines?|Airways|Air Shuttle|International|Express)\b.*$/i,''),9),fold=(label,v)=>{const per=Math.max(1,Math.floor((W-12+1)/5));for(let i=0;i<v.length;i+=per)x.print('  '+pad(i?'':label,10)+v.slice(i,i+per).map(t=>pad(t,4)).join(' ').trimEnd())},
     byAir=list=>{const by={};for(const cs of list)(by[cs.slice(0,3)]=by[cs.slice(0,3)]||[]).push(cs.slice(3));for(const k of Object.keys(by).sort((p,q)=>by[q].length-by[p].length).slice(0,12)){const v=by[k].sort((p,q)=>parseInt(p)-parseInt(q));fold(short(al[k]||k),v.length>24?[...v.slice(0,23),'+'+(v.length-23)]:v)}};
+  /* times: minutes into the day at each airport, as each flight last flew it */
+  const tm=m=>m<0?'':((Math.floor(m/60)+11)%12+1)+':'+String(m%60).padStart(2,'0')+(m<720?'a':'p'),dayOf=fs=>{const f=fs.find(q=>q.day);return f?new Date(f.day+'T12:00:00Z').toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'}):''},
+    timed=(fs,codes)=>{const r=[];for(const f of fs)for(const b of codes)for(const v of (f.t&&f.t[b])||[])r.push([v[1],v[0],v[2],b]);return r.sort((p,q)=>p[0]-q[0])},cols3=()=>x.print('  '+pad('flight',9)+lpad('leaves',6)+'  '+lpad('lands',6),'m');
   const D=gnm(A.la,A.lo,B.la,B.lo),km=D*1.852,h=km/800+0.6,iso=dt?dt.toISOString().slice(0,10):'',mi=n=>num(Math.round(n*1.15078)),hm=t=>Math.floor(t)+' h '+String(Math.round(t%1*60)%60).padStart(2,'0')+' min';
   x.head(A.city+' ('+A.iata+') to '+B.city+' ('+B.iata+')');x.print(pad('from',10)+cut(A.name,W-10));x.print(pad('to',10)+cut(B.name,W-10));x.print(pad('distance',10)+mi(D)+' miles, '+num(Math.round(km))+' km');
   x.print(pad('air time',10)+'about '+hm(h)+' nonstop');if(dt)x.print(pad('date',10)+dt.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}));
@@ -1217,7 +1220,9 @@ async function flightRoute(x,from,to,when){let old=false;
   for(const f of A.fs){Object.assign(al,f.al);for(const b of B.codes)if(f.d[b])for(const cs of f.d[b].split(' '))if(!go.has(cs))go.set(cs,b)}
   const near=async(la,lo,r)=>{try{const j=await rj('https://api.adsb.lol/v2/point/'+la.toFixed(3)+'/'+lo.toFixed(3)+'/'+r,x);return (j&&j.ac)||[]}catch(e){if(e instanceof Int)throw e;return []}};
   const calls=Math.min(5,10-A.codes.length-B.codes.length);
-  if(go.size){x.print('');x.print('nonstop, '+go.size+' flight'+(go.size===1?'':'s'));byAir([...go.keys()]);
+  if(go.size){const rows=timed(A.fs,B.codes);x.print('');
+    if(rows.length){x.print(cut('nonstop, '+rows.length+' flown '+dayOf(A.fs)+', '+go.size+' on file',W));cols3();for(const r of rows.slice(0,40))x.print('  '+pad(r[1],9)+lpad(tm(r[0]),6)+'  '+lpad(tm(r[2]),6)+(B.codes.length>1?' '+r[3]:''));if(rows.length>40)x.print('  +'+(rows.length-40)+' later')}
+    else{x.print('nonstop, '+go.size+' flight'+(go.size===1?'':'s'));byAir([...go.keys()])}
     if(calls>0&&B.fs.length){const n=Math.max(1,Math.min(calls-1,Math.ceil(D/400))),seen=new Set(),pts=[];for(let i=0;i<=n;i++)pts.push(gmid(A.la,A.lo,B.la,B.lo,n?i/n:0));
       for(const acs of await Promise.all(pts.map(p=>near(p[0],p[1],250))))for(const a of acs){const cs=String(a.flight||'').trim(),b=go.get(cs),s=spot[b];if(!s||seen.has(cs)||a.lat==null)continue;
         const dA=gnm(a.lat,a.lon,A.la,A.lo),dB=gnm(a.lat,a.lon,s.la,s.lo);if(dA+dB>D*1.15+80||(a.alt_baro==='ground'&&dA>8))continue;seen.add(cs);
@@ -1227,7 +1232,13 @@ async function flightRoute(x,from,to,when){let old=false;
     /* no flight on file between the two: the airports one flight from here that have flights on to there */
     const out={},on={},nm2={};for(const f of A.fs){Object.assign(nm2,f.c2);for(const k in f.d)out[k]=(out[k]||0)+f.d[k].split(' ').length}for(const f of B.fs)for(const k in f.i)on[k]=(on[k]||0)+f.i[k];
     const hubs=Object.keys(out).filter(k=>on[k]&&!A.codes.includes(k)&&!B.codes.includes(k)).sort((p,q)=>Math.min(out[q],on[q])-Math.min(out[p],on[p]));
-    if(hubs.length){for(const k of hubs.slice(0,6)){x.print('');x.print(cut('via '+(nm2[k]||k)+' ('+k+'), '+on[k]+' on to '+B.iata,W));const list=[];for(const f of A.fs)if(f.d[k])list.push(...f.d[k].split(' '));byAir([...new Set(list)])}
+    if(hubs.length){const top=hubs.slice(0,6),nh=clamp(11-A.codes.length-B.codes.length,0,4),hf=await Promise.all(top.slice(0,nh).map(k=>routeFile(k,x))),day=dayOf(A.fs);
+      const any=top.some(k=>timed(A.fs,[k]).length);
+      for(let n=0;n<top.length;n++){const k=top[n],legs=timed(A.fs,[k]),onw=hf[n]?timed([hf[n]],B.codes):[];if(any&&!legs.length)continue;x.print('');
+        if(legs.length){x.print(cut('via '+(nm2[k]||k)+' ('+k+'), flown '+day,W));x.print('  '+lpad('leaves',6)+'  '+pad('flights',17)+'  '+lpad('lands',6),'m');
+          /* each flight there, with the next flight on that leaves 45 minutes to 5 hours after it lands */
+          for(const g of legs){const c=g[2]<0?null:onw.find(o=>o[0]>=g[2]+45&&o[0]<=g[2]+300&&o[2]>=0);x.print(c?'  '+lpad(tm(g[0]),6)+'  '+pad(g[1]+' + '+c[1],17)+'  '+lpad(tm(c[2]),6)+(W>=40?' '+c[3]:''):'  '+lpad(tm(g[0]),6)+'  '+pad(g[1],17)+'  '+lpad(tm(g[2]),6)+(W>=40&&g[2]>=0?' '+k:''))}}
+        else{x.print(cut('via '+(nm2[k]||k)+' ('+k+'), '+on[k]+' on to '+B.iata,W));const list=[];for(const f of A.fs)if(f.d[k])list.push(...f.d[k].split(' '));byAir([...new Set(list)])}}
       if(x.tty){x.print('');x.btns(hubs.slice(0,6).map(k=>[k+' to '+B.iata,'flights '+k+' '+B.iata]))}
       if(calls>0){const to2={},seen=new Set();for(const f of A.fs)for(const k of hubs)if(f.d[k])for(const cs of f.d[k].split(' '))if(!to2[cs])to2[cs]=k;
         for(const a of await near(A.la,A.lo,200)){const cs=String(a.flight||'').trim(),k=to2[cs];if(!k||seen.has(cs)||a.lat==null)continue;const dA=gnm(a.lat,a.lon,A.la,A.lo),g=a.alt_baro==='ground';

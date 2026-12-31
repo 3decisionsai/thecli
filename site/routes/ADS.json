@@ -1,1 +1,1 @@
-{"a":"ADS","n":"Addison Airport","c":"Dallas","la":32.9686,"lo":-96.8364,"d":{"DFW":"MRA662","ELP":"GTX487"},"i":{"DFW":1},"c2":{"DFW":"Dallas-Fort Worth","ELP":"El Paso"},"al":{"GTX":"GTA Air","MRA":"Martinaire"}}
+{"a":"ADS","n":"Addison Airport","c":"Dallas","la":32.9686,"lo":-96.8364,"d":{"DFW":"MRA662","ELP":"GTX487"},"i":{"DFW":1},"c2":{"DFW":"Dallas-Fort Worth","ELP":"El Paso"},"al":{"GTX":"GTA Air","MRA":"Martinaire"},"t":{"DFW":[["MRA662",311,327]],"ELP":[["GTX487",982,-1]]},"day":"2026-12-29"}

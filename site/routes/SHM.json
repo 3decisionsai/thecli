@@ -1,1 +1,1 @@
-{"a":"SHM","n":"Nanki Shirahama Airport","c":"Shirahama","la":33.6622,"lo":135.364,"d":{"HND":"JAL1382 JAL1384 JAL1386 JAL212 JAL214 JAL218"},"i":{"HND":6,"ICN":1},"c2":{"HND":"Tokyo","ICN":"Seoul"},"al":{"JAL":"Japan Airlines"}}
+{"a":"SHM","n":"Nanki Shirahama Airport","c":"Shirahama","la":33.6622,"lo":135.364,"d":{"HND":"JAL1382 JAL1384 JAL1386 JAL212 JAL214 JAL218"},"i":{"HND":6,"ICN":1},"c2":{"HND":"Tokyo","ICN":"Seoul"},"al":{"JAL":"Japan Airlines"},"t":{"HND":[["JAL212",614,659],["JAL214",851,900],["JAL218",1115,1170]]},"day":"2026-12-29"}

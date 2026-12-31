@@ -1,1 +1,1 @@
-{"a":"TUP","n":"Tupelo Regional Airport","c":"Tupelo","la":34.2681,"lo":-88.7699,"d":{"BNA":"VTE3001 VTE3003","DFW":"VTE3005 VTE3007"},"i":{"BNA":3,"DFW":2},"c2":{"BNA":"Nashville","DFW":"Dallas-Fort Worth"},"al":{"VTE":"Contour Airlines"}}
+{"a":"TUP","n":"Tupelo Regional Airport","c":"Tupelo","la":34.2681,"lo":-88.7699,"d":{"BNA":"VTE3001 VTE3003","DFW":"VTE3005 VTE3007"},"i":{"BNA":3,"DFW":2},"c2":{"BNA":"Nashville","DFW":"Dallas-Fort Worth"},"al":{"VTE":"Contour Airlines"},"t":{"BNA":[["VTE3001",518,551]],"DFW":[["VTE3007",788,871]]},"day":"2026-12-29"}

@@ -1,1 +1,1 @@
-{"a":"SRP","n":"Stord Airport","c":"Leirvik","la":59.7919,"lo":5.3408,"d":{"OSL":"DTR41P DTR41S DTR43K DTR43S DTR43Y DTR45F DTR45S DTR47S DTR47V DTR541 DTR543 DTR547 DTR5NP"},"i":{"OSL":8},"c2":{"OSL":"Oslo"},"al":{"DTR":"DAT"}}
+{"a":"SRP","n":"Stord Airport","c":"Leirvik","la":59.7919,"lo":5.3408,"d":{"OSL":"DTR41P DTR41S DTR43K DTR43S DTR43Y DTR45F DTR45S DTR47S DTR47V DTR541 DTR543 DTR547 DTR5NP"},"i":{"OSL":8},"c2":{"OSL":"Oslo"},"al":{"DTR":"DAT"},"t":{"OSL":[["DTR41S",421,467],["DTR43S",806,850],["DTR45S",1004,1052]]},"day":"2026-12-29"}

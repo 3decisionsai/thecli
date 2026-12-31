@@ -1,1 +1,1 @@
-{"a":"MHG","n":"Mannheim-City Airport","c":"Mannheim","la":49.4731,"lo":8.5142,"d":{"BLQ":"JMP802","LBG":"JMP901"},"i":{"BLQ":1,"LBG":1},"c2":{"BLQ":"Bologna","LBG":"Paris"},"al":{"JMP":"Business Wings"}}
+{"a":"MHG","n":"Mannheim-City Airport","c":"Mannheim","la":49.4731,"lo":8.5142,"d":{"BLQ":"JMP802","LBG":"JMP901"},"i":{"BLQ":1,"LBG":1},"c2":{"BLQ":"Bologna","LBG":"Paris"},"al":{"JMP":"Business Wings"},"t":{"LBG":[["JMP901",1138,1248]]},"day":"2026-12-29"}

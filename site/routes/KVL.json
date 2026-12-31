@@ -1,1 +1,1 @@
-{"a":"KVL","n":"Kivalina Airport","c":"Kivalina","la":67.7362,"lo":-164.563,"d":{"OTZ":"BRG1067 BRG2671 BRG661 BRG671 BRG682"},"i":{"OTZ":4,"WTK":1},"c2":{"OTZ":"Kotzebue","WTK":"Noatak"},"al":{"BRG":"Bering Air"}}
+{"a":"KVL","n":"Kivalina Airport","c":"Kivalina","la":67.7362,"lo":-164.563,"d":{"OTZ":"BRG1067 BRG2671 BRG661 BRG671 BRG682"},"i":{"OTZ":4,"WTK":1},"c2":{"OTZ":"Kotzebue","WTK":"Noatak"},"al":{"BRG":"Bering Air"},"t":{"OTZ":[["BRG661",616,-1],["BRG671",913,942]]},"day":"2026-12-29"}

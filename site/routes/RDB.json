@@ -1,1 +1,1 @@
-{"a":"RDB","n":"Red Dog Airport","c":"Red Dog","la":68.0321,"lo":-162.899,"d":{"ANC":"ASA9671 ASA9672 ASA9691 NAC1781 NAC1783"},"i":{"ANC":3},"c2":{"ANC":"Anchorage"},"al":{"ASA":"Alaska Airlines","NAC":"Northern Air Cargo"}}
+{"a":"RDB","n":"Red Dog Airport","c":"Red Dog","la":68.0321,"lo":-162.899,"d":{"ANC":"ASA9671 ASA9672 ASA9691 NAC1781 NAC1783"},"i":{"ANC":3},"c2":{"ANC":"Anchorage"},"al":{"ASA":"Alaska Airlines","NAC":"Northern Air Cargo"},"t":{"ANC":[["NAC1783",717,799],["ASA9671",1043,1126]]},"day":"2026-12-29"}

@@ -1,1 +1,1 @@
-{"a":"WLK","n":"Selawik Airport","c":"Selawik","la":66.6001,"lo":-159.986,"d":{"OTZ":"BRG1065 BRG2650 BRG2652 BRG530 BRG650 BRG652"},"i":{"OTZ":6},"c2":{"OTZ":"Kotzebue"},"al":{"BRG":"Bering Air"}}
+{"a":"WLK","n":"Selawik Airport","c":"Selawik","la":66.6001,"lo":-159.986,"d":{"OTZ":"BRG1065 BRG2650 BRG2652 BRG530 BRG650 BRG652"},"i":{"OTZ":6},"c2":{"OTZ":"Kotzebue"},"al":{"BRG":"Bering Air"},"t":{"OTZ":[["BRG650",677,704],["BRG2650",862,890],["BRG652",965,992]]},"day":"2026-12-29"}
