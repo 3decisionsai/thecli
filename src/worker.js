@@ -1117,9 +1117,11 @@ async function openApi(request, env, site, ctx) {
     if (verdict === 'rest') return json(503, { error: 'this service has reached its limit for today. It returns at midnight UTC.' }, { 'retry-after': '3600' });
     if (verdict !== 'ok') return json(429, { error: verdict === 'mine' ? 'this connection has reached its limit for today.' : 'too many requests. Wait one minute.' }, { 'retry-after': verdict === 'mine' ? '3600' : '60' });
   }
+  /* A source that drops one request usually answers the next: ask twice before giving up. */
+  const ask = () => path === '/api/ev/tesla' ? evApi(site, ctx) : sportsApi(path.slice('/api/sports/'.length), site, ctx);
   let r;
-  try { r = path === '/api/ev/tesla' ? await evApi(site, ctx) : await sportsApi(path.slice('/api/sports/'.length), site, ctx); }
-  catch { return json(502, { error: 'the source did not answer in time. Try again in a minute.' }); }
+  try { r = await ask(); }
+  catch { await new Promise(done => setTimeout(done, 700)); try { r = await ask(); } catch { return json(502, { error: 'the source did not answer in time. Try again in a minute.' }); } }
   const body = JSON.stringify(r.body);
   if (r.status === 200 && r.keep) ctx.waitUntil(cache.put(cacheKey, new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + r.keep } })).catch(() => {}));
   return new Response(body, { status: r.status, headers: apiHeaders(type) });
