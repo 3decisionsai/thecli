@@ -427,6 +427,8 @@ function shell(request, env, site, ctx, ip, count) {
     }
     /* The 10q and 10k commands ask this site for a filing's figures; here that is a call, not a request to itself. */
     if (raw.startsWith('/api/sports/') || raw.startsWith('/api/ev/')) return openApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
+    /* The flight command reads an airport's route file from this site's own files. */
+    if (/^\/routes\/[A-Z0-9]{3}\.json$/.test(raw)) return env.ASSETS.fetch(new Request(site.origin + raw));
     if (raw.startsWith('/api/mkt/')) return mktApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
     if (raw.startsWith('/api/sec/')) return secApi(new Request(site.origin + raw, { headers: { 'cf-connecting-ip': ip } }), env, new URL(site.origin + raw), ctx);
     const target = checkTarget(raw, site.hostname);

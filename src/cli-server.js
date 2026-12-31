@@ -1187,20 +1187,54 @@ const sgn=n=>(n>0?'+':'')+n.toFixed(2);
 
 /* travel */
 const AIRL={UA:'UAL',AA:'AAL',DL:'DAL',WN:'SWA',B6:'JBU',AS:'ASA',NK:'NKS',F9:'FFT',HA:'HAL',AC:'ACA',WS:'WJA',BA:'BAW',VS:'VIR',LH:'DLH',AF:'AFR',KL:'KLM',IB:'IBE',LX:'SWR',AY:'FIN',EI:'EIN',SK:'SAS',TP:'TAP',TK:'THY',EK:'UAE',QR:'QTR',EY:'ETD',SQ:'SIA',CX:'CPA',NH:'ANA',JL:'JAL',KE:'KAL',QF:'QFA',NZ:'ANZ',AM:'AMX',LA:'LAN',AV:'AVA',FR:'RYR',U2:'EZY'};
-/* flight ASE to MIA [date]: the two airports, the distance, and a link to that day's flights. Timetables are not open data. */
+/* flight ASE to NYC [date]: the two airports, the flights on file for the route or the one-stop ways there, the ones flying now, and a link to that day's times. */
 function fdate(t){if(!t)return null;let m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t),y,mo,d;if(m){y=+m[1];mo=+m[2];d=+m[3]}else if((m=/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2}|\d{4}))?$/.exec(t))){mo=+m[1];d=+m[2];const now=new Date();y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):now.getFullYear();if(!m[3]&&new Date(y,mo-1,d)<new Date(now.getFullYear(),now.getMonth(),now.getDate()))y++}else return null;
   const dt=new Date(Date.UTC(y,mo-1,d));return dt.getUTCMonth()===mo-1&&dt.getUTCDate()===d?dt:null}
 /* city codes that cover several airports: the city, then its airports, the first one placing it on the map */
 const METRO={NYC:['New York','JFK','LGA','EWR'],LON:['London','LHR','LGW','STN','LTN','LCY'],PAR:['Paris','CDG','ORY'],TYO:['Tokyo','HND','NRT'],CHI:['Chicago','ORD','MDW'],WAS:['Washington','DCA','IAD','BWI'],MIL:['Milan','MXP','LIN'],ROM:['Rome','FCO','CIA'],BUE:['Buenos Aires','EZE','AEP'],SAO:['Sao Paulo','GRU','CGH'],RIO:['Rio de Janeiro','GIG','SDU'],MOW:['Moscow','SVO','DME','VKO'],SEL:['Seoul','ICN','GMP'],OSA:['Osaka','KIX','ITM'],BJS:['Beijing','PEK','PKX'],STO:['Stockholm','ARN','BMA'],YTO:['Toronto','YYZ','YTZ'],YMQ:['Montreal','YUL']};
-async function flightRoute(x,from,to,when){const ap=async c=>{const M=METRO[c];let j;try{j=await rj('https://airport-data.com/api/ap_info.json?iata='+(M?M[1]:c),x)}catch(e){if(e instanceof Int)throw e;j=null}if(!(j&&j.iata))return null;return M?{iata:c,location:M[0],name:M.slice(1).join(', '),latitude:j.latitude,longitude:j.longitude}:j};
-  const A=await ap(from),B=await ap(to);if(!A||!B)return x.err('flight: no airport with the code '+(!A?from:to)+'. Use three-letter airport or city codes, such as ASE to MIA or ASE to NYC.');
+/* An airport's file on this site: where it is, the flights that leave it for each airport, and how many arrive from each. */
+async function routeFile(c,x){try{const r=await get('/routes/'+c+'.json',x,{type:'res',timeout:8000});if(!r.ok)return null;const j=JSON.parse(await r.text());return j&&j.a===c&&j.d?j:null}catch(e){if(e instanceof Int)throw e;return null}}
+const DEG=Math.PI/180,gnm=(a,b,c,d)=>3440.065*Math.acos(Math.max(-1,Math.min(1,Math.sin(a*DEG)*Math.sin(c*DEG)+Math.cos(a*DEG)*Math.cos(c*DEG)*Math.cos((d-b)*DEG)))),
+  gbr=(a,b,c,d)=>(Math.atan2(Math.sin((d-b)*DEG)*Math.cos(c*DEG),Math.cos(a*DEG)*Math.sin(c*DEG)-Math.sin(a*DEG)*Math.cos(c*DEG)*Math.cos((d-b)*DEG))/DEG+360)%360,
+  gmid=(a,b,c,d,f)=>{const g=gnm(a,b,c,d)/3440.065;if(g<1e-6)return [a,b];const p=Math.sin((1-f)*g)/Math.sin(g),q=Math.sin(f*g)/Math.sin(g),X=p*Math.cos(a*DEG)*Math.cos(b*DEG)+q*Math.cos(c*DEG)*Math.cos(d*DEG),Y=p*Math.cos(a*DEG)*Math.sin(b*DEG)+q*Math.cos(c*DEG)*Math.sin(d*DEG),Z=p*Math.sin(a*DEG)+q*Math.sin(c*DEG);return [Math.atan2(Z,Math.hypot(X,Y))/DEG,Math.atan2(Y,X)/DEG]};
+async function flightRoute(x,from,to,when){let old=false;
+  /* one end of the route: an airport, or a city code and its airports */
+  const end=async c=>{const M=METRO[c],codes=M?M.slice(1):[c],fs=(await Promise.all(codes.map(k=>routeFile(k,x)))).filter(Boolean);
+    if(fs.length)return {iata:c,city:M?M[0]:fs[0].c,name:M?codes.join(', '):fs[0].n,la:fs[0].la,lo:fs[0].lo,codes,fs};
+    let j;try{j=await rj('https://airport-data.com/api/ap_info.json?iata='+codes[0],x)}catch(e){if(e instanceof Int)throw e;j=null}if(!(j&&j.iata))return null;old=true;
+    return {iata:c,city:M?M[0]:String(j.location||j.name||'').replace(/\w\S*/g,w=>w.length>2?w[0]+w.slice(1).toLowerCase():w),name:M?codes.join(', '):j.name,la:+j.latitude,lo:+j.longitude,codes,fs:[]}};
+  const A=await end(from),B=await end(to);if(!A||!B)return x.err('flight: no airport with the code '+(!A?from:to)+'. Use three-letter airport or city codes, such as ASE to MIA or ASE to NYC.');
   let dt=null;if(when){dt=fdate(when);if(!dt)return x.err('flight: "'+cut(when,20)+'" is not a date this command reads. Use 1/15/27 or 2027-01-15.')}
-  const R=Math.PI/180,la=A.latitude*R,lb=B.latitude*R,dl=(B.longitude-A.longitude)*R,km=6371*Math.acos(Math.min(1,Math.sin(la)*Math.sin(lb)+Math.cos(la)*Math.cos(lb)*Math.cos(dl))),h=km/800+0.6;
-  const nm=p=>String(p.location||p.name||'').replace(/\w\S*/g,w=>w.length>2?w[0]+w.slice(1).toLowerCase():w)+' ('+p.iata+')',iso=dt?dt.toISOString().slice(0,10):'';
-  x.head(nm(A)+' to '+nm(B));x.print(pad('airports',10)+cut(A.name,34)+'  /  '+cut(B.name,34));x.print(pad('distance',10)+num(Math.round(km*0.621371))+' miles, '+num(Math.round(km))+' km');
-  x.print(pad('air time',10)+'about '+Math.floor(h)+' h '+String(Math.round(h%1*60)).padStart(2,'0')+' min nonstop');if(dt)x.print(pad('date',10)+dt.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}));
-  x.link(dt?'flights and times for this date':'flights and times for this route','https://www.google.com/travel/flights?q='+encodeURIComponent('Flights from '+A.iata+' to '+B.iata+(iso?' on '+iso:'')));
-  x.src('airport-data.com (airports). The link opens Google Flights.');return 0}
+  const D=gnm(A.la,A.lo,B.la,B.lo),km=D*1.852,h=km/800+0.6,iso=dt?dt.toISOString().slice(0,10):'',mi=n=>num(Math.round(n*1.15078)),hm=t=>Math.floor(t)+' h '+String(Math.round(t%1*60)%60).padStart(2,'0')+' min';
+  x.head(A.city+' ('+A.iata+') to '+B.city+' ('+B.iata+')');x.print(pad('airports',10)+cut(A.name,34)+'  /  '+cut(B.name,34));x.print(pad('distance',10)+mi(D)+' miles, '+num(Math.round(km))+' km');
+  x.print(pad('air time',10)+'about '+hm(h)+' nonstop');if(dt)x.print(pad('date',10)+dt.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}));
+  /* the flights on file for the route, by airline */
+  const go=new Map(),al={},spot={};let live=[],lead='';B.fs.forEach(f=>spot[f.a]=f);
+  for(const f of A.fs){Object.assign(al,f.al);for(const b of B.codes)if(f.d[b])for(const cs of f.d[b].split(' '))if(!go.has(cs))go.set(cs,b)}
+  const near=async(la,lo,r)=>{try{const j=await rj('https://api.adsb.lol/v2/point/'+la.toFixed(3)+'/'+lo.toFixed(3)+'/'+r,x);return (j&&j.ac)||[]}catch(e){if(e instanceof Int)throw e;return []}};
+  const row=(cs,a,rest)=>'  '+pad(cs,9)+pad(a.t||'',6)+(a.alt_baro==='ground'?'on the ground':pad(num(Math.round((+a.alt_baro||0)/100)*100)+' ft',10))+'  '+rest;
+  const calls=Math.min(5,10-A.codes.length-B.codes.length);
+  if(go.size){const by={};for(const cs of go.keys())(by[cs.slice(0,3)]=by[cs.slice(0,3)]||[]).push(cs.slice(3));
+    x.print('');x.print('nonstop   '+go.size+' flight'+(go.size===1?'':'s'));
+    for(const k of Object.keys(by).sort((p,q)=>by[q].length-by[p].length).slice(0,12)){const v=by[k].sort((p,q)=>parseInt(p)-parseInt(q));x.print('  '+pad(cut(al[k]||k,22),24)+v.slice(0,8).join(', ')+(v.length>8?' +'+(v.length-8):''))}
+    if(calls>0&&B.fs.length){const n=Math.max(1,Math.min(calls-1,Math.ceil(D/400))),seen=new Set(),pts=[];for(let i=0;i<=n;i++)pts.push(gmid(A.la,A.lo,B.la,B.lo,n?i/n:0));
+      for(const acs of await Promise.all(pts.map(p=>near(p[0],p[1],250))))for(const a of acs){const cs=String(a.flight||'').trim(),b=go.get(cs),s=spot[b];if(!s||seen.has(cs)||a.lat==null)continue;
+        const dA=gnm(a.lat,a.lon,A.la,A.lo),dB=gnm(a.lat,a.lon,s.la,s.lo);if(dA+dB>D*1.15+80||(a.alt_baro==='ground'&&dA>8))continue;seen.add(cs);
+        live.push([dB,row(cs,a,a.alt_baro==='ground'?'at '+A.iata:mi(dB)+' mi to '+b+(a.gs>250?', about '+hm(dB/a.gs):''))])}
+      lead='in the air now'}}
+  else if(A.fs.length&&B.fs.length){
+    /* no flight on file between the two: the airports one flight from here that have flights on to there */
+    const out={},on={},nm2={};for(const f of A.fs){Object.assign(nm2,f.c2);for(const k in f.d)out[k]=(out[k]||0)+f.d[k].split(' ').length}for(const f of B.fs)for(const k in f.i)on[k]=(on[k]||0)+f.i[k];
+    const hubs=Object.keys(out).filter(k=>on[k]&&!A.codes.includes(k)&&!B.codes.includes(k)).sort((p,q)=>Math.min(out[q],on[q])-Math.min(out[p],on[p]));
+    if(hubs.length){x.print('');x.print('one stop');for(const k of hubs.slice(0,6))x.print('  '+pad(cut((nm2[k]||k)+' ('+k+')',22),24)+out[k]+' flight'+(out[k]===1?'':'s')+' there, '+on[k]+' on to '+B.iata);
+      if(calls>0){const to2={},seen=new Set();for(const f of A.fs)for(const k of hubs)if(f.d[k])for(const cs of f.d[k].split(' '))if(!to2[cs])to2[cs]=k;
+        for(const a of await near(A.la,A.lo,200)){const cs=String(a.flight||'').trim(),k=to2[cs];if(!k||seen.has(cs)||a.lat==null)continue;const dA=gnm(a.lat,a.lon,A.la,A.lo),g=a.alt_baro==='ground';
+          if(dA>200||(g&&dA>8)||(!g&&dA>8&&Math.abs(((gbr(A.la,A.lo,a.lat,a.lon)-(+a.track||0)+540)%360)-180)>90))continue;seen.add(cs);
+          live.push([dA,row(cs,a,(g?'at '+A.iata:mi(dA)+' mi out')+', to '+(nm2[k]||k)+' ('+k+')')])}
+        lead='leaving '+A.iata+' now'}}}
+  if(live.length){x.print('');x.print(lead);live.sort((p,q)=>p[0]-q[0]).slice(0,8).forEach(r=>x.print(r[1]))}
+  x.print('');x.link(dt?'flights and times for this date':'flights and times for this route','https://www.google.com/travel/flights?q='+encodeURIComponent('Flights from '+A.iata+' to '+B.iata+(iso?' on '+iso:'')));
+  x.src((A.fs.length||B.fs.length?'adsb.lol (routes and live positions)':'')+(old?(A.fs.length||B.fs.length?', ':'')+'airport-data.com (airports)':'')+'. The link opens Google Flights.');return 0}
 C('flight flights',GTR,'A flight by number, or the flights between two airports.',async(a,x)=>{{const m=/^([a-z]{3})\s*(?:\s+to\s+|\s*-\s*|\s+)([a-z]{3})(?:\s+(?:on\s+)?(\S+))?$/i.exec(a.join(' ').trim());if(m)return flightRoute(x,m[1].toUpperCase(),m[2].toUpperCase(),m[3])}
   let c=a.join('').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c)return usage(x);
   const tries=[c],m=/^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/.exec(c);if(m&&AIRL[m[1]])tries.unshift(AIRL[m[1]]+m[2]);

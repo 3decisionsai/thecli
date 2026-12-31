@@ -47,6 +47,7 @@ function response(url) {
     case 'pypi.org': return {};
     case 'raw.githubusercontent.com': return '# cat\n> Print files\n- Example\n`cat file.txt`';
     case 'thebrandfacts.ai': return { name: 'Example', domain: 'example.org' };
+    case 'api.adsb.lol': return { ac: [] };
     case 'airport-data.com': return { iata: q.get('iata'), name: 'Test Airport', latitude: 42, longitude: q.get('iata') === 'JFK' ? -74 : -118 };
     case 'date.nager.at': return [{ date: '2026-01-01', name: 'Test Holiday' }];
     case 'cadataapi.state.gov': return [{ Title: 'Sample - Level 1', Updated: '2026-01-01', Summary: 'Test bulletin' }];

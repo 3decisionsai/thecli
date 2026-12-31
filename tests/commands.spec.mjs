@@ -130,7 +130,7 @@ const cases = {
   copy: ['echo hello | copy', /Copied 5 characters/, "echo '' | copy", usage],
   npx: ['npx brandfacts --json example.org', /"domain": "example.org"/, 'npx', usage],
   brandfacts: ['brandfacts --json example.org', /"name": "Example"/, 'brandfacts ' + 'a'.repeat(121), /too long/],
-  flight: ['flight JFK to LAX', /JFK[\s\S]*LAX/, 'flight JFK to LAX 2/30/27', /not a date/],
+  flight: ['flight JFK to LAX', /JFK[\s\S]*LAX[\s\S]*nonstop/, 'flight JFK to LAX 2/30/27', /not a date/],
   holidays: ['holidays JP 2026', /Test Holiday/, 'holidays XYZ', usage],
   advisory: ['advisory Sample', /Test bulletin/, 'advisory nonexistent', /no advisory/],
   alerts: ['alerts CA', /Test weather alert/, 'alerts ABC', usage],
