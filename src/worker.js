@@ -379,7 +379,7 @@ const API_OK = new Set(('about help list commands man source terms cal date echo
   'awk column cut fold grep head nl rev sed sort tac tail tr uniq wc cat ' +
   'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
   'define fx iss moon movie news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
-  'brandfacts acechat stock 10q 10k 8k 13f filings indices commodities currencies movers chart dividends rates financials company econ finance insiders mortgage team nba nfl mlb nhl tesla zipcode distance directions near artist album song interactions delays country drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
+  'brandfacts acechat rip stock 10q 10k 8k 13f filings indices commodities currencies movers chart dividends rates financials company econ finance insiders mortgage team nba nfl mlb nhl tesla zipcode distance directions near artist album song interactions delays country drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
 const API_MAX_IN = 300, API_MAX_OUT = 60000, API_TIMEOUT_MS = 15000, API_MAX_FETCH = 12, API_CACHE_S = 60;
 const API_DAY = { ipReq: 300, ipBytes: 1e15, siteReq: 5000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 300 };
 const API_PER_CONNECTION = 10, API_PER_MINUTE_TOTAL = 200;
@@ -475,7 +475,8 @@ async function runCommand(raw, request, env, site, ctx) {
   if (truncated) output = output.slice(0, API_MAX_OUT);
   const result = { command: line, output, status, truncated };
   /* Answers built from public data are kept for a minute, so a popular question costs one lookup. Local answers (date, uuidgen, password) are never kept. */
-  if (status === 0 && count.n > 0 && !truncated) {
+  /* A pack of cards is opened once, for the one who asked: it is never kept or handed to a second caller. */
+  if (status === 0 && count.n > 0 && !truncated && !/^rip\b/i.test(line)) {
     ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(result), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + API_CACHE_S } })).catch(() => {}));
   }
   return { ...result, cached: false, ms: Date.now() - t0 };
@@ -856,6 +857,8 @@ function ogCommand(raw) {
   const line = String(raw == null ? '' : raw).replace(/[\r\n\t]+/g, ' ').trim().replace(/^(npx|npm)\s+(brandfacts|bfp)\b/i, 'brandfacts');
   if (!line || line.length > 120 || KEYLIKE.test(line) || /[\x00-\x1f\x7f]/.test(line)) return '';
   const first = line.split(/\s+/)[0].toLowerCase();
+  /* A link's picture runs its command: a pack of cards is opened by a person, never by a preview. */
+  if (first === 'rip') return '';
   /* A team's name alone is a command too (it is read as "team <name>"). */
   return API_OK.has(first) || Object.values(SP_TEAMS).some(t => t.split(/[ -]/).includes(first)) || Object.prototype.hasOwnProperty.call(SP_ALIAS, first) ? line : '';
 }

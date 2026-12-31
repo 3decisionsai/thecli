@@ -6,7 +6,7 @@ function mask(t){return String(t)
   .replace(/((?:authorization|x-api-key|api-key|x-goog-api-key|x-auth-token|x-auth-key|cookie)\s*[:=]\s*)(?!bearer\b|basic\b|token\b)([^\s'"]{6,})/gi,(m,a,b)=>a+b.slice(0,4)+'…')
   .replace(/([?&](?:key|api_key|apikey|token|access_token|secret|password)=)([^&\s'"]{4,})/gi,(m,a,b)=>a+b.slice(0,2)+'…')
   .replace(/(\s-u\s+[^\s:]+:)(\S+)/g,'$1…')
-  .replace(/\b((?:sk|pk|rk|ghp|gho|ghs|ghu|github_pat|xox[a-z]|AIza|cfut|cfat|re|whsec|hf|glpat)[-_][-_A-Za-z0-9]{2}|AIza[-_A-Za-z0-9]{2})[-_A-Za-z0-9]{10,}/g,'$1…')
+  .replace(/\b((?:sk|pk|rk|ghp|gho|ghs|ghu|github_pat|xox[a-z]|AIza|cfut|cfat|re|whsec|hf|glpat|rip)[-_][-_A-Za-z0-9]{2}|AIza[-_A-Za-z0-9]{2})[-_A-Za-z0-9]{10,}/g,'$1…')
   .replace(/\beyJ[\w-]{8,}\.[\w-]+\.[\w-]*/g,'eyJ…')}
 
 /* ---------- DNS over HTTPS ---------- */

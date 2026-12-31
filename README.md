@@ -363,6 +363,10 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 - `x <post link or @name>   example: x @jack` - Read a post or a profile on X.
 
+### cards
+
+- `rip   rip binder   rip card <id>   rip odds   rip key [key]` - Open a pack of five collectible cards.
+
 ### node box
 
 - `box <command>   example: box 'ls /node_modules | head'` - Run a shell command inside the Node box.
@@ -492,7 +496,7 @@ Then add the command to `site/cli.md`. Read `CONTRIBUTING.md` for the safety rul
 
 ## Data sources
 
-Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages), the npm registry, adsbdb (flight routes), adsb.lol (aircraft positions), airport-data.com (airports), Nager.Date (holidays), the US Department of State (travel advisories), the US National Weather Service (alerts), Yahoo Finance (stock quotes), CoinGecko (coin prices), openFDA (drug labels and recalls), ClinicalTrials.gov, PubMed, arXiv, OpenAlex and FxTwitter (posts on X). Sources that turn browsers away are asked through the relay. The `flight` command lists the flights on a route from the route files in `site/routes/`, which `scripts/routes.py` builds from the adsb.lol route list (https://vrs-standing-data.adsb.lol/, ODbL 1.0) and the airline names in vradarserver/standing-data (CC0). `scripts/times.py` adds the time each flight last took off and landed, read from one day of the adsb.lol history (https://github.com/adsblol/globe_history_2026, ODbL 1.0).
+Each result that uses an outside source names it in a muted line under the result. All sources answer browser requests with no key: Cloudflare DNS, Google Public DNS and DNS.SB (DNS over HTTPS), rdap.org (registry data), Cloudflare speed test servers, Open-Meteo, Frankfurter, wheretheiss.at, USGS, Wikipedia, Free Dictionary API, Hacker News through Algolia, GitHub API, npm, PyPI, crates.io, tldr-pages, BigDataCloud, the Brand Facts registry (thebrandfacts.ai), esm.sh (npm packages), the npm registry, adsbdb (flight routes), adsb.lol (aircraft positions), airport-data.com (airports), Nager.Date (holidays), the US Department of State (travel advisories), the US National Weather Service (alerts), Yahoo Finance (stock quotes), CoinGecko (coin prices), openFDA (drug labels and recalls), ClinicalTrials.gov, PubMed, arXiv, OpenAlex and FxTwitter (posts on X). Sources that turn browsers away are asked through the relay. The `flight` command lists the flights on a route from the route files in `site/routes/`, which `scripts/routes.py` builds from the adsb.lol route list (https://vrs-standing-data.adsb.lol/, ODbL 1.0) and the airline names in vradarserver/standing-data (CC0). `scripts/times.py` adds the time each flight last took off and landed, read from one day of the adsb.lol history (https://github.com/adsblol/globe_history_2026, ODbL 1.0). The `rip` command opens packs at Agent Rip (https://agentrip.ai). The collector key it returns is the visitor's own: it is held in the tab's memory, sent only in the `X-Rip-Key` header, never stored and never put in an address, and a line that holds one is refused by `/api/run`, `/mcp` and share links.
 
 ## Terms
 

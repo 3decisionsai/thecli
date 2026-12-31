@@ -275,6 +275,39 @@ scenario('clear home', 'clear the previous output and restore the start screen',
   await expect(page.getByRole('button', { name: 'try', exact: true })).toBeVisible();
 });
 
+scenario('rip', 'open a pack one card at a time, keep the collection for the tab, and read the binder, a card, the odds and the key', async ({ page }) => {
+  const asked = [];
+  page.on('request', r => { if (new URL(r.url()).hostname === 'agentrip.ai' && r.method() !== 'OPTIONS') asked.push([new URL(r.url()).pathname, r.headers()['x-rip-key'] || '']); });
+  await command(page, 'rip key', /no collection in this tab/, 1);
+  // The first card waits face down for Enter; the second for a tap on the card.
+  const out = await command(page, 'rip', /pack TESTPACK01[\s\S]*echo one[\s\S]*COMMON #0007[\s\S]*human view[\s\S]*echo two[\s\S]*RARE #0007[\s\S]*a rare one[\s\S]*best\s+echo two[\s\S]*collector\s+agent-test[\s\S]*binder/, 0, async block => {
+    await expect(page.locator('#ps')).toContainText('card 1 of 2');
+    await expect(block).toContainText('Enter or tap');
+    await expect(block).not.toContainText('echo one');
+    await enter(page, '');
+    await expect(page.locator('#ps')).toContainText('card 2 of 2');
+    await expect(block).toContainText('COMMON #0007');
+    await block.getByRole('img', { name: 'card' }).last().click();
+  });
+  expect(out).not.toContain('rip_testkey');
+  // No line of a card is wider than the screen, so none wraps.
+  expect(await page.evaluate(() => [...document.querySelectorAll('#out [aria-label=card]')].every(c => c.scrollWidth <= c.clientWidth + 1))).toBe(true);
+  await command(page, 'rip key', /^rip_testkey0123456789abcdef\ncollector\s+agent-test\nSave it/);
+  await command(page, 'rip binder', /agent-test\s+2 cards[\s\S]*AAAA000001[\s\S]*BBBB000002/);
+  await command(page, 'rip card BBBB000002', /echo two[\s\S]*human view/);
+  await command(page, 'rip card !', usage, 1);
+  await command(page, 'rip odds', /set DEV[\s\S]*RARE\s+250 of each[\s\S]*249 left[\s\S]*COMMON\s+open edition/);
+  await command(page, 'rip key nope', /starts with rip_/, 1);
+  await command(page, 'rip key rip_otherkey0123456789', /collector\s+agent-test[\s\S]*498 packs/);
+  // The key rides in a header only, and a line that holds one is not offered as a link.
+  expect(asked[0]).toEqual(['/rip', '']);
+  expect(asked.find(a => a[0] === '/u/agent-test')[1]).toBe('rip_testkey0123456789abcdef');
+  expect(asked.at(-1)).toEqual(['/me', 'rip_otherkey0123456789']);
+  expect(asked.every(a => !/rip_/.test(a[0]))).toBe(true);
+  await expect(page.locator('#out')).not.toContainText('rip_otherkey0123456789');
+  await command(page, 'rip nonsense', usage, 1);
+});
+
 scenario('hack', 'the demo is labelled and can be interrupted', async ({ page }) => {
   await enter(page, 'hack');
   await expect(page.locator('#out')).toContainText('DEMO.');

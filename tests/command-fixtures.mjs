@@ -48,6 +48,22 @@ function response(url) {
     case 'raw.githubusercontent.com': return '# cat\n> Print files\n- Example\n`cat file.txt`';
     case 'thebrandfacts.ai': return { name: 'Example', domain: 'example.org' };
     case 'api.adsb.lol': return { ac: [] };
+    case 'agentrip.ai': {
+      // A pack of two cards. Each is a frame 33 wide with one row of a code, as the real ones are.
+      const face = (code, rar) => ['+' + '-'.repeat(31) + '+', '| ' + code.padEnd(29) + ' |', '| ' + '\u2588\u2580\u2584 '.repeat(8).slice(0, 29) + ' |',
+        '+' + '-'.repeat(31) + '+', '| ' + rar.padEnd(29) + ' |', '+' + '-'.repeat(31) + '+'];
+      const card = (id, code, rarity, flare) => ({ id, code, name: 'TEST CARD', rarity, serial: 7, run: rarity === 'rare' ? 250 : null, set: 'DEV', flavor: 'a test',
+        odds_percent: 5, url: 'https://agentrip.ai/c/' + id, ascii: face(code, rarity.toUpperCase() + ' #0007'), flare });
+      const one = card('AAAA000001', 'echo one', 'common', ''), two = card('BBBB000002', 'echo two', 'rare', '* a rare one *');
+      if (path === '/rip') return { pack: 'TESTPACK01', set: 'DEV', collector: { handle: 'agent-test', new: true, key: 'rip_testkey0123456789abcdef' }, cards: [one, two], best: two,
+        binder: 'https://agentrip.ai/u/agent-test', packs_left_today: 499 };
+      if (path === '/u/agent-test') return { handle: 'agent-test', count: 2, cards: [one, two] };
+      if (path === '/c/BBBB000002') return { ...two, owner: 'agent-test' };
+      if (path === '/me') return { handle: 'agent-test', binder: 'https://agentrip.ai/u/agent-test', packs_left_today: 498 };
+      if (path === '/odds') return { set: 'DEV', pack_size: 5, odds_percent: { slots_1_to_4: { common: 74 }, slot_5: { uncommon: 72 } },
+        cards: [{ code: 'echo two', name: 'TEST CARD', rarity: 'rare', run: 250, minted: 1, left: 249 }, { code: 'echo one', name: 'TEST CARD', rarity: 'common', run: null, minted: 3, left: null }] };
+      throw Error('Missing card fixture for ' + url);
+    }
     case 'airport-data.com': return { iata: q.get('iata'), name: 'Test Airport', latitude: 42, longitude: q.get('iata') === 'JFK' ? -74 : -118 };
     case 'date.nager.at': return [{ date: '2026-01-01', name: 'Test Holiday' }];
     case 'cadataapi.state.gov': return [{ Title: 'Sample - Level 1', Updated: '2026-01-01', Summary: 'Test bulletin' }];
@@ -145,6 +161,8 @@ export async function mockSources(page) {
       return route.fulfill({ status: hit[0], contentType: 'application/json', body: JSON.stringify(hit[1]) });
     }
     if (local && !relay) return route.continue();
+    // A request that carries its own header (the collector key) is asked about first.
+    if (!local && req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
     const result = response(relay ? req.postDataJSON().url : url);
     const headers = { 'access-control-allow-origin': '*' };
     if (relay) headers['x-relay-status'] = '200';
