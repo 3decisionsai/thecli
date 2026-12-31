@@ -28,36 +28,40 @@ async function flightRoute(x,from,to,when){let old=false;
     return {iata:c,city:M?M[0]:String(j.location||j.name||'').replace(/\w\S*/g,w=>w.length>2?w[0]+w.slice(1).toLowerCase():w),name:M?codes.join(', '):j.name,la:+j.latitude,lo:+j.longitude,codes,fs:[]}};
   const A=await end(from),B=await end(to);if(!A||!B)return x.err('flight: no airport with the code '+(!A?from:to)+'. Use three-letter airport or city codes, such as ASE to MIA or ASE to NYC.');
   let dt=null;if(when){dt=fdate(when);if(!dt)return x.err('flight: "'+cut(when,20)+'" is not a date this command reads. Use 1/15/27 or 2027-01-15.')}
+  let W=80;if(x.tty)try{W=clamp(cols(),30,80)}catch(e){}
+  /* a label, then its flight numbers, folded to the width of the screen */
+  const short=n=>cut(String(n).replace(/\s+(Air ?lines?|Airways|Air Shuttle|International|Express)\b.*$/i,''),9),fold=(label,v)=>{const per=Math.max(1,Math.floor((W-12+1)/5));for(let i=0;i<v.length;i+=per)x.print('  '+pad(i?'':label,10)+v.slice(i,i+per).map(t=>pad(t,4)).join(' ').trimEnd())},
+    byAir=list=>{const by={};for(const cs of list)(by[cs.slice(0,3)]=by[cs.slice(0,3)]||[]).push(cs.slice(3));for(const k of Object.keys(by).sort((p,q)=>by[q].length-by[p].length).slice(0,12)){const v=by[k].sort((p,q)=>parseInt(p)-parseInt(q));fold(short(al[k]||k),v.length>24?[...v.slice(0,23),'+'+(v.length-23)]:v)}};
   const D=gnm(A.la,A.lo,B.la,B.lo),km=D*1.852,h=km/800+0.6,iso=dt?dt.toISOString().slice(0,10):'',mi=n=>num(Math.round(n*1.15078)),hm=t=>Math.floor(t)+' h '+String(Math.round(t%1*60)%60).padStart(2,'0')+' min';
-  x.head(A.city+' ('+A.iata+') to '+B.city+' ('+B.iata+')');x.print(pad('airports',10)+cut(A.name,34)+'  /  '+cut(B.name,34));x.print(pad('distance',10)+mi(D)+' miles, '+num(Math.round(km))+' km');
+  x.head(A.city+' ('+A.iata+') to '+B.city+' ('+B.iata+')');x.print(pad('from',10)+cut(A.name,W-10));x.print(pad('to',10)+cut(B.name,W-10));x.print(pad('distance',10)+mi(D)+' miles, '+num(Math.round(km))+' km');
   x.print(pad('air time',10)+'about '+hm(h)+' nonstop');if(dt)x.print(pad('date',10)+dt.toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}));
   /* the flights on file for the route, by airline */
   const go=new Map(),al={},spot={};let live=[],lead='';B.fs.forEach(f=>spot[f.a]=f);
   for(const f of A.fs){Object.assign(al,f.al);for(const b of B.codes)if(f.d[b])for(const cs of f.d[b].split(' '))if(!go.has(cs))go.set(cs,b)}
   const near=async(la,lo,r)=>{try{const j=await rj('https://api.adsb.lol/v2/point/'+la.toFixed(3)+'/'+lo.toFixed(3)+'/'+r,x);return (j&&j.ac)||[]}catch(e){if(e instanceof Int)throw e;return []}};
-  const row=(cs,a,rest)=>'  '+pad(cs,9)+pad(a.t||'',6)+(a.alt_baro==='ground'?'on the ground':pad(num(Math.round((+a.alt_baro||0)/100)*100)+' ft',10))+'  '+rest;
   const calls=Math.min(5,10-A.codes.length-B.codes.length);
-  if(go.size){const by={};for(const cs of go.keys())(by[cs.slice(0,3)]=by[cs.slice(0,3)]||[]).push(cs.slice(3));
-    x.print('');x.print('nonstop   '+go.size+' flight'+(go.size===1?'':'s'));
-    for(const k of Object.keys(by).sort((p,q)=>by[q].length-by[p].length).slice(0,12)){const v=by[k].sort((p,q)=>parseInt(p)-parseInt(q));x.print('  '+pad(cut(al[k]||k,22),24)+v.slice(0,8).join(', ')+(v.length>8?' +'+(v.length-8):''))}
+  if(go.size){x.print('');x.print('nonstop, '+go.size+' flight'+(go.size===1?'':'s'));byAir([...go.keys()]);
     if(calls>0&&B.fs.length){const n=Math.max(1,Math.min(calls-1,Math.ceil(D/400))),seen=new Set(),pts=[];for(let i=0;i<=n;i++)pts.push(gmid(A.la,A.lo,B.la,B.lo,n?i/n:0));
       for(const acs of await Promise.all(pts.map(p=>near(p[0],p[1],250))))for(const a of acs){const cs=String(a.flight||'').trim(),b=go.get(cs),s=spot[b];if(!s||seen.has(cs)||a.lat==null)continue;
         const dA=gnm(a.lat,a.lon,A.la,A.lo),dB=gnm(a.lat,a.lon,s.la,s.lo);if(dA+dB>D*1.15+80||(a.alt_baro==='ground'&&dA>8))continue;seen.add(cs);
-        live.push([dB,row(cs,a,a.alt_baro==='ground'?'at '+A.iata:mi(dB)+' mi to '+b+(a.gs>250?', about '+hm(dB/a.gs):''))])}
+        live.push([dB,'  '+pad(cs,9)+(a.alt_baro==='ground'?'on the ground at '+A.iata:b+(a.gs>250?' in '+hm(dB/a.gs)+', '+mi(dB)+' mi':', '+mi(dB)+' mi to go'))])}
       lead='in the air now'}}
   else if(A.fs.length&&B.fs.length){
     /* no flight on file between the two: the airports one flight from here that have flights on to there */
     const out={},on={},nm2={};for(const f of A.fs){Object.assign(nm2,f.c2);for(const k in f.d)out[k]=(out[k]||0)+f.d[k].split(' ').length}for(const f of B.fs)for(const k in f.i)on[k]=(on[k]||0)+f.i[k];
     const hubs=Object.keys(out).filter(k=>on[k]&&!A.codes.includes(k)&&!B.codes.includes(k)).sort((p,q)=>Math.min(out[q],on[q])-Math.min(out[p],on[p]));
-    if(hubs.length){x.print('');x.print('one stop');for(const k of hubs.slice(0,6))x.print('  '+pad(cut((nm2[k]||k)+' ('+k+')',22),24)+out[k]+' flight'+(out[k]===1?'':'s')+' there, '+on[k]+' on to '+B.iata);
+    if(hubs.length){for(const k of hubs.slice(0,6)){x.print('');x.print(cut('via '+(nm2[k]||k)+' ('+k+'), '+on[k]+' on to '+B.iata,W));const list=[];for(const f of A.fs)if(f.d[k])list.push(...f.d[k].split(' '));byAir([...new Set(list)])}
+      if(x.tty){x.print('');x.btns(hubs.slice(0,6).map(k=>[k+' to '+B.iata,'flights '+k+' '+B.iata]))}
       if(calls>0){const to2={},seen=new Set();for(const f of A.fs)for(const k of hubs)if(f.d[k])for(const cs of f.d[k].split(' '))if(!to2[cs])to2[cs]=k;
         for(const a of await near(A.la,A.lo,200)){const cs=String(a.flight||'').trim(),k=to2[cs];if(!k||seen.has(cs)||a.lat==null)continue;const dA=gnm(a.lat,a.lon,A.la,A.lo),g=a.alt_baro==='ground';
           if(dA>200||(g&&dA>8)||(!g&&dA>8&&Math.abs(((gbr(A.la,A.lo,a.lat,a.lon)-(+a.track||0)+540)%360)-180)>90))continue;seen.add(cs);
-          live.push([dA,row(cs,a,(g?'at '+A.iata:mi(dA)+' mi out')+', to '+(nm2[k]||k)+' ('+k+')')])}
+          live.push([dA,'  '+pad(cs,9)+'to '+k+', '+(g?'on the ground':mi(dA)+' mi out')])}
         lead='leaving '+A.iata+' now'}}}
   if(live.length){x.print('');x.print(lead);live.sort((p,q)=>p[0]-q[0]).slice(0,8).forEach(r=>x.print(r[1]))}
-  x.print('');x.link(dt?'flights and times for this date':'flights and times for this route','https://www.google.com/travel/flights?q='+encodeURIComponent('Flights from '+A.iata+' to '+B.iata+(iso?' on '+iso:'')));
-  x.src((A.fs.length||B.fs.length?'adsb.lol (routes and live positions)':'')+(old?(A.fs.length||B.fs.length?', ':'')+'airport-data.com (airports)':'')+'. The link opens Google Flights.');return 0}
+  /* times and seats: that day's flights, today and tomorrow when no date is given */
+  const gl=(label,d)=>x.link(label,'https://www.google.com/travel/flights?q='+encodeURIComponent('Flights from '+A.iata+' to '+B.iata+(d?' on '+d:'')+' one way')),ld=n=>{const t=new Date(Date.now()+n*864e5);return [t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0'),t.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})]};
+  x.print('');if(dt)gl('times and seats on this date',iso);else{const t0=ld(0),t1=ld(1);gl('times and seats today, '+t0[1],t0[0]);gl('times and seats tomorrow, '+t1[1],t1[0])}
+  x.src((A.fs.length||B.fs.length?'adsb.lol':'')+(old?(A.fs.length||B.fs.length?', ':'')+'airport-data.com':'')+'. Links: Google Flights.');return 0}
 C('flight flights',GTR,'A flight by number, or the flights between two airports.',async(a,x)=>{{const m=/^([a-z]{3})\s*(?:\s+to\s+|\s*-\s*|\s+)([a-z]{3})(?:\s+(?:on\s+)?(\S+))?$/i.exec(a.join(' ').trim());if(m)return flightRoute(x,m[1].toUpperCase(),m[2].toUpperCase(),m[3])}
   let c=a.join('').toUpperCase().replace(/[^A-Z0-9]/g,'');if(!c)return usage(x);
   const tries=[c],m=/^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/.exec(c);if(m&&AIRL[m[1]])tries.unshift(AIRL[m[1]]+m[2]);
