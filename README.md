@@ -363,10 +363,6 @@ The same list is served at https://thecli.ai/cli.md and printed by `help`.
 
 - `x <post link or @name>   example: x @jack` - Read a post or a profile on X.
 
-### cards
-
-- `rip   rip binder   rip card <id>   rip odds   rip key [key]` - Open a pack of five collectible cards.
-
 ### node box
 
 - `box <command>   example: box 'ls /node_modules | head'` - Run a shell command inside the Node box.

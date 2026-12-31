@@ -275,7 +275,9 @@ scenario('clear home', 'clear the previous output and restore the start screen',
   await expect(page.getByRole('button', { name: 'try', exact: true })).toBeVisible();
 });
 
-scenario('rip', 'open a pack one card at a time, keep the collection for the tab, and read the binder, a card, the odds and the key', async ({ page }) => {
+// rip is a hidden command: help and the start screen do not list it, so it is not part of the audit inventory.
+test('rip — open a pack one card at a time, keep the collection for the tab, and read the binder, a card, the odds and the key', async ({ page }) => {
+  await expect(page.getByRole('button', { name: 'rip', exact: true })).toHaveCount(0);
   const asked = [];
   page.on('request', r => { if (new URL(r.url()).hostname === 'agentrip.ai' && r.method() !== 'OPTIONS') asked.push([new URL(r.url()).pathname, r.headers()['x-rip-key'] || '']); });
   await command(page, 'rip key', /no collection in this tab/, 1);

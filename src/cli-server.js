@@ -1860,7 +1860,7 @@ C('rip',GRIP,'Open a pack of five collectible cards.',async(a,x)=>{const sub=(a[
       RIP.handle=me.handle||'';RIP.binder=me.binder||'';x.print(pad('collector',12)+RIP.handle);if(me.packs_left_today!=null)x.print(pad('left today',12)+num(me.packs_left_today)+' packs');
       x.print('Packs opened in this tab now go to this collection.');return 0}
   }catch(e){if(e instanceof Int)throw e;return x.err('rip: '+e.message)}
-  return usage(x)},{u:'rip   rip binder   rip card <id>   rip odds   rip key [key]'});
+  return usage(x)},{u:'rip   rip binder   rip card <id>   rip odds   rip key [key]',hidden:true});
 
 /* ---------- the Node box: real npm, npx and node in a sandboxed frame ---------- */
 /* A full Node runtime (almostnode, MIT) runs inside a sandboxed frame with its own empty origin.
@@ -2376,7 +2376,7 @@ function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(t
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   if(PATHN==='/linux64'){x.print('thecli.ai Linux 64');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
-  x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['rip'],['about']])}
+  x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
 size();
 const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();

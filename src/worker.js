@@ -380,6 +380,8 @@ const API_OK = new Set(('about help list commands man source terms cal date echo
   'dig host ip nslookup mail propagation cron csv diff epoch json jwt password regex yaml ' +
   'define fx iss moon movie news pkg quakes sun tldr weather wiki base64 calc convert expr factor jq md5sum sha1sum sha256sum urldecode urlencode uuidgen xxd ' +
   'brandfacts acechat rip stock 10q 10k 8k 13f filings indices commodities currencies movers chart dividends rates financials company econ finance insiders mortgage team nba nfl mlb nhl tesla zipcode distance directions near artist album song interactions delays country drug pubmed recalls trials advisory alerts flight holidays x cowsay figlet fortune').split(' '));
+/* Commands that run here and are left out of the lists. */
+const API_QUIET = new Set(['acechat', 'rip']);
 const API_MAX_IN = 300, API_MAX_OUT = 60000, API_TIMEOUT_MS = 15000, API_MAX_FETCH = 12, API_CACHE_S = 60;
 const API_DAY = { ipReq: 300, ipBytes: 1e15, siteReq: 5000, siteBytes: 1e15, hostReq: 1e15, hostIpReq: 300 };
 const API_PER_CONNECTION = 10, API_PER_MINUTE_TOTAL = 200;
@@ -486,7 +488,7 @@ const API_ABOUT = site => ({
   name: 'thecli.ai', what: 'Runs one terminal command that reads public information or works on text, and returns what it printed.',
   run: site.origin + '/api/run?cmd=weather+london', text: 'add &format=text for plain text', mcp: site.origin + '/mcp',
   examples: ['weather london', '10q apple', 'company nvidia', 'rates', 'indices', 'movie a few good men', 'dig thecli.ai', 'stock aapl', 'brandfacts time', 'wiki unix | head -3', 'echo hello | base64', 'help'],
-  commands: [...API_OK].sort(),
+  commands: [...API_OK].filter(n => !API_QUIET.has(n)).sort(),
   limits: { characters: API_MAX_IN, seconds: API_TIMEOUT_MS / 1000, output: API_MAX_OUT, perMinute: API_PER_CONNECTION, perDay: API_DAY.ipReq },
   browser: 'Linux, Node, Python and device commands run only in a browser: ' + site.origin + '/agent',
 });
@@ -1163,7 +1165,7 @@ async function mcpCall(msg, request, env, site, ctx) {
     if (p.name === 'list_commands') {
       const sh = shell(request, env, site, ctx, 'unknown', { n: 0 });
       const seen = new Set(), lines = [];
-      for (const c of Object.values(sh.CM)) { if (seen.has(c.name)) continue; seen.add(c.name); lines.push((c.u || c.name) + ' - ' + c.desc); }
+      for (const c of Object.values(sh.CM)) { if (seen.has(c.name) || c.hidden) continue; seen.add(c.name); lines.push((c.u || c.name) + ' - ' + c.desc); }
       return ok({ content: [{ type: 'text', text: lines.sort().join('\n') }], isError: false });
     }
     if (p.name === 'run_command') {

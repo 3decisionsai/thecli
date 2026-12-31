@@ -131,7 +131,7 @@ function startScreen(){const blk=el('div','blk');out.append(blk);const x=mkctx(t
   if(PATHN==='/linux'){x.print('thecli.ai Linux');return}
   if(PATHN==='/linux64'){x.print('thecli.ai Linux 64');return}
   x.print('thecli.ai. A terminal in your browser tab: Linux, Node, Python and network tools.');x.print('');
-  x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['rip'],['about']])}
+  x.btns([['try'],['help'],['myip'],['scan','','scan '],['weather','','weather '],['speedtest'],['npx','','npx cowsay hello'],['linux'],['python'],['qr','','qr '],['games'],['about']])}
 size();
 const Q=new URLSearchParams(location.search).get('run');
 if(location.pathname.replace(/\/+$/,'')!=='/x'&&!Q)startScreen();

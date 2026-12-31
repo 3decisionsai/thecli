@@ -67,4 +67,4 @@ C('rip',GRIP,'Open a pack of five collectible cards.',async(a,x)=>{const sub=(a[
       RIP.handle=me.handle||'';RIP.binder=me.binder||'';x.print(pad('collector',12)+RIP.handle);if(me.packs_left_today!=null)x.print(pad('left today',12)+num(me.packs_left_today)+' packs');
       x.print('Packs opened in this tab now go to this collection.');return 0}
   }catch(e){if(e instanceof Int)throw e;return x.err('rip: '+e.message)}
-  return usage(x)},{u:'rip   rip binder   rip card <id>   rip odds   rip key [key]'});
+  return usage(x)},{u:'rip   rip binder   rip card <id>   rip odds   rip key [key]',hidden:true});
