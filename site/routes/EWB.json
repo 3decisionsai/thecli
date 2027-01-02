@@ -1,1 +1,1 @@
-{"a":"EWB","n":"New Bedford Regional Airport","c":"New Bedford","la":41.6761,"lo":-70.9569,"d":{"BOS":"KAP3641 KAP3661"},"i":{"ACK":1},"c2":{"ACK":"Nantucket","BOS":"Boston"},"al":{"KAP":"Cape Air"}}
+{"a":"EWB","n":"New Bedford Regional Airport","c":"New Bedford","la":41.6761,"lo":-70.9569,"d":{"ALB":"KAP55","BOS":"KAP1271 KAP3641 KAP3661 KAP426 KAP6177"},"i":{"ACK":1,"ALB":1},"c2":{"ACK":"Nantucket","ALB":"Albany","BOS":"Boston"},"al":{"KAP":"Cape Air"},"t":{"ALB":[["KAP55",571,635]],"BOS":[["KAP1271",580,601],["KAP426",637,660],["KAP6177",726,753]]},"day":"2026-12-29"}

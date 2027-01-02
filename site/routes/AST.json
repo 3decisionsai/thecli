@@ -1,1 +1,1 @@
-{"a":"AST","n":"Astoria Regional Airport","c":"Astoria","la":46.158,"lo":-123.879,"d":{"PDX":"AMF1991","SAW":"THY7295"},"i":{"OTK":1},"c2":{"OTK":"Tillamook","PDX":"Portland","SAW":"Istanbul"},"al":{"AMF":"Ameriflight","THY":"Turkish Airlines"}}
+{"a":"AST","n":"Astoria Regional Airport","c":"Astoria","la":46.158,"lo":-123.879,"d":{"PDX":"AMF1991","SAW":"THY7295"},"i":{"OTK":1},"c2":{"OTK":"Tillamook","PDX":"Portland","SAW":"Istanbul"},"al":{"AMF":"Ameriflight","THY":"Turkish Airlines"},"t":{"PDX":[["AMF1991",1023,1052]]},"day":"2026-12-29"}

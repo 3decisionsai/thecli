@@ -1,1 +1,1 @@
-{"a":"ABL","n":"Ambler Airport","c":"Ambler","la":67.1063,"lo":-157.857,"d":{"OTZ":"BRG2621"},"i":{"OTZ":1},"c2":{"OTZ":"Kotzebue"},"al":{"BRG":"Bering Air"}}
+{"a":"ABL","n":"Ambler Airport","c":"Ambler","la":67.1063,"lo":-157.857,"d":{"OTZ":"BRG2621 BRG501 BRG621 BRG622"},"i":{"OTZ":4},"c2":{"OTZ":"Kotzebue"},"al":{"BRG":"Bering Air"},"t":{"OTZ":[["BRG621",591,664],["BRG501",852,897],["BRG622",999,1085]]},"day":"2026-12-29"}

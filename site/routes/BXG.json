@@ -1,1 +1,1 @@
-{"a":"BXG","n":"Bendigo Airport","c":"Bendigo, Victoria","la":-36.7394,"lo":144.3297,"d":{"SYD":"QFA2196 QLK1408 QLK408 QLK410 QLK498D"},"i":{"SYD":5},"c2":{"SYD":"Sydney"},"al":{"QFA":"Qantas","QLK":"QantasLink"}}
+{"a":"BXG","n":"Bendigo Airport","c":"Bendigo, Victoria","la":-36.7394,"lo":144.3297,"d":{"SYD":"QFA2196 QLK1408 QLK408 QLK410 QLK498D"},"i":{"SYD":5},"c2":{"SYD":"Sydney"},"al":{"QFA":"Qantas","QLK":"QantasLink"},"t":{"SYD":[["QLK498D",808,883]]},"day":"2026-12-30"}

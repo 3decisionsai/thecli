@@ -1,1 +1,1 @@
-{"a":"TMU","n":"Tambor Airport","c":"Nicoya","la":9.7385,"lo":-85.0138,"d":{"SJO":"LRS1089 LRS5755 LRS79 LRS81 LRS83 LRS85 LRS89"},"i":{"NOB":1,"SJO":8},"c2":{"NOB":"Nicoya","SJO":"San Jose"},"al":{"LRS":"Sansa"}}
+{"a":"TMU","n":"Tambor Airport","c":"Nicoya","la":9.7385,"lo":-85.0138,"d":{"SJO":"LRS1007 LRS1089 LRS5755 LRS7713 LRS79 LRS81 LRS83 LRS85 LRS89"},"i":{"NOB":1,"SJO":10},"c2":{"NOB":"Nicoya","SJO":"San Jose"},"al":{"LRS":"Sansa"},"t":{"SJO":[["LRS1007",830,871],["LRS7713",1014,1055]]},"day":"2026-12-29"}

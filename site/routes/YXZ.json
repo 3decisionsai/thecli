@@ -1,1 +1,1 @@
-{"a":"YXZ","n":"Wawa Airport","c":"Wawa","la":47.9667,"lo":-84.7867,"d":{"YYZ":"PRO4385 PRO4388"},"i":{"YYZ":2},"c2":{"YYZ":"Toronto"},"al":{"PRO":"Propair"},"t":{"YYZ":[["PRO4385",706,-1]]},"day":"2026-12-29"}
+{"a":"YXZ","n":"Wawa Airport","c":"Wawa","la":47.9667,"lo":-84.7867,"d":{"YSB":"PRO4370 PRO4371","YYZ":"PRO4385 PRO4388 PRO4390"},"i":{"YSB":1,"YYZ":3},"c2":{"YSB":"Sudbury","YYZ":"Toronto"},"al":{"PRO":"Propair"},"t":{"YSB":[["PRO4370",1023,1067],["PRO4371",1084,1128]],"YYZ":[["PRO4390",766,851],["PRO4385",1086,1182]]},"day":"2026-12-29"}
