@@ -1340,7 +1340,10 @@ async function flightRoute(x,from,to,when){let old=false;
   const calls=Math.min(5,10-A.codes.length-B.codes.length);
   let flown=0;
   if(go.size){const rows=timed(A.fs,B.codes);flown=rows.length;x.print('');
-    if(rows.length){x.print(cut('nonstop, '+rows.length+' flown '+dayOf(A.fs)+', '+go.size+' on file',W));cols3();for(const r of rows.slice(0,40))x.print('  '+pad(r[1],9)+lpad(tm(r[0]),6)+'  '+lpad(tm(r[2]),6)+(B.codes.length>1?' '+r[3]:''));if(rows.length>40)x.print('  +'+(rows.length-40)+' later')}
+    if(rows.length){x.print(cut('nonstop, '+rows.length+' flown '+dayOf(A.fs)+', '+go.size+' on file',W));cols3();for(const r of rows.slice(0,40))x.print('  '+pad(r[1],9)+lpad(tm(r[0]),6)+'  '+lpad(tm(r[2]),6)+(B.codes.length>1?' '+r[3]:''));if(rows.length>40)x.print('  +'+(rows.length-40)+' later')
+      /* the rest of the flights on file for the route, to make a list of 20, or all of them when that is a few more */
+      const had=new Set(rows.map(r=>r[1])),rest=[...go.keys()].filter(c=>!had.has(c)).sort((p,q)=>p.slice(0,3)===q.slice(0,3)?parseInt(p.slice(3))-parseInt(q.slice(3)):p<q?-1:1),room=Math.max(0,20-Math.min(rows.length,40)),n=rest.length<=room+3?rest.length:room;
+      if(n){x.print('  on file, other days','m');for(const c of rest.slice(0,n))x.print('  '+(B.codes.length>1?pad(c,9)+lpad('',14)+' '+go.get(c):c));if(rest.length>n)x.print('  +'+(rest.length-n)+' on file')}}
     else{const dy=dayOf(A.fs);x.print(cut('nonstop, '+go.size+' on file'+(dy?', none flown '+dy:''),W));byAir([...go.keys()])}
     if(calls>0&&B.fs.length){const n=Math.max(1,Math.min(calls-1,Math.ceil(D/400))),seen=new Set(),pts=[];for(let i=0;i<=n;i++)pts.push(gmid(A.la,A.lo,B.la,B.lo,n?i/n:0));
       for(const acs of await Promise.all(pts.map(p=>near(p[0],p[1],250))))for(const a of acs){const cs=String(a.flight||'').trim(),b=go.get(cs),s=spot[b];if(!s||seen.has(cs)||a.lat==null)continue;
